@@ -10,7 +10,7 @@ SA.State = (function () {
       coins: C.startCoins,
       levels: {},              // id -> { unlocked, stars }
       owned: C.style.filter(s => s.cost === 0).map(s => s.id),
-      look: { lips: 'lips_none', blush: 'blush_none', shadow: 'shadow_none', sticker: 'st_none' },
+      look: { lips: 'lips_none', blush: 'blush_none', shadow: 'shadow_none', sticker: 'st_none', hairdo: 'hd_none', top: 'top_none', acc: 'acc_none' },
       seenSteps: {},           // step type -> true (hint hand shown once)
       chest: C.economy.chestFirst,
       settings: { sound: true, music: true, offset: true, lang: null },
@@ -22,7 +22,13 @@ SA.State = (function () {
   function migrate(d) {
     const f = fresh();
     if (!d || typeof d !== 'object') return f;
-    // v1 is the only schema so far: merge onto defaults for forward-safety.
+    // v3 inserted salon levels between the skincare ones: old ids 1..5 -> 1,3,5,7,9
+    if ((d.v || 1) < 3 && d.levels) {
+      const lv = {};
+      for (const k in d.levels) lv[String(k * 2 - 1)] = d.levels[k];
+      d.levels = lv;
+    }
+    if (Array.isArray(d.owned)) f.owned.forEach(id => { if (!d.owned.includes(id)) d.owned.push(id); });
     return Object.assign(f, d, {
       settings: Object.assign(f.settings, d.settings || {}),
       look: Object.assign(f.look, d.look || {}),

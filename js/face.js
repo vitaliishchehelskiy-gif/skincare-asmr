@@ -59,8 +59,27 @@ SA.Face = (function () {
     const eyes = [{ x: 300 - f.eyeGap, y: f.eyeY }, { x: 300 + f.eyeGap, y: f.eyeY }];
     const eyeZones = eyes.map(e => { const p = new Path2D(); p.ellipse(e.x + (e.x < 300 ? -3 : 3), e.y, 58 * f.eyeW, 36 + 4 * f.open, 0, 0, Math.PI * 2); return p; });
     const lips = new Path2D(); lips.ellipse(300, f.lipY + 2, f.lipW + 18, 34, 0, 0, Math.PI * 2);
-    return { f, face, eyes, eyeZones, lips };
+    // hair cap over the forehead for clients without a headband (salon levels)
+    const cap = new Path2D();
+    cap.moveTo(300 - cw - 8, 362);
+    cap.bezierCurveTo(300 - cw - 16, 200, 300 - cw * 0.6, 122, 300, 122);
+    cap.bezierCurveTo(300 + cw * 0.6, 122, 300 + cw + 16, 200, 300 + cw + 8, 362);
+    cap.bezierCurveTo(300 + cw - 16, 296, 300 + cw * 0.55, 212, 310, 222);
+    cap.quadraticCurveTo(300, 212, 290, 222);
+    cap.bezierCurveTo(300 - cw * 0.55, 212, 300 - cw + 16, 296, 300 - cw - 8, 362);
+    cap.closePath();
+    // makeup areas
+    const lp = lipPaths(false, f), lipArea = new Path2D(); lipArea.addPath(lp.upper); lipArea.addPath(lp.lower);
+    const lids = new Path2D(), cheeks = new Path2D();
+    eyes.forEach(e => { lids.moveTo(e.x + 46 * f.eyeW, e.y - 12); lids.ellipse(e.x + (e.x < 300 ? -4 : 4), e.y - 12, 46 * f.eyeW, 22, 0, 0, Math.PI * 2); });
+    [300 - cw * 0.52, 300 + cw * 0.52].forEach(x => { cheeks.moveTo(x + 46, 486); cheeks.arc(x, 486, 46, 0, Math.PI * 2); });
+    return { f, face, eyes, eyeZones, lips, cap, areas: { lips: lipArea, lids, cheeks } };
   }
+
+  // shoulders (drawn over the hair)
+  const SH = new Path2D();
+  SH.moveTo(226, 640); SH.bezierCurveTo(220, 680, 120, 690, 20, 720); SH.lineTo(580, 720);
+  SH.bezierCurveTo(480, 690, 380, 680, 374, 640); SH.closePath();
 
   const bandPath = new Path2D();
   bandPath.moveTo(86, 452);
@@ -299,6 +318,13 @@ SA.Face = (function () {
 
   function drawHair(g, ch, f) {
     const cw = f.cheek, st = f.hair;
+    if (st === 'tied') { // pulled back for an up-do
+      if (f.tiedFrom === 'coily' || f.tiedFrom === 'curly') return curlMass(g, ch, 300, 300, cw + 4, 186, 430, 55, f.tiedFrom === 'coily');
+      const p = new Path2D();
+      p.moveTo(300 - cw - 12, 440); p.bezierCurveTo(300 - cw - 24, 220, 300 - cw * 0.6, 112, 300, 112);
+      p.bezierCurveTo(300 + cw * 0.6, 112, 300 + cw + 24, 220, 300 + cw + 12, 440); p.closePath();
+      return strandHair(g, ch, p, f, false, 440);
+    }
     if (st === 'coily') return curlMass(g, ch, 300, 330, cw + 110, 250, 600, 77, true);
     if (st === 'curly') return curlMass(g, ch, 300, 400, cw + 70, 300, 700, 91, false);
     const hp = new Path2D(), o = cw + 42;
@@ -353,10 +379,7 @@ SA.Face = (function () {
     const f = geo.f, facePath = geo.face, cw = f.cheek;
     const c = canvas(W, H), g = c.getContext('2d');
     drawHair(g, ch, f);
-    // shoulders
-    const sh = new Path2D();
-    sh.moveTo(226, 640); sh.bezierCurveTo(220, 680, 120, 690, 20, 720); sh.lineTo(580, 720);
-    sh.bezierCurveTo(480, 690, 380, 680, 374, 640); sh.closePath();
+    const sh = SH;
     const sgd = g.createLinearGradient(0, 640, 0, 720);
     sgd.addColorStop(0, ch.skinShade); sgd.addColorStop(1, ch.skin);
     g.fillStyle = sgd; g.fill(sh);
@@ -602,7 +625,56 @@ SA.Face = (function () {
     }
   }
 
+  // hair over the forehead with a centre part (no headband)
+  function hairTexture(g, ch, f, x0, y0, x1, y1, seed) {
+    const R = rnd(seed), curly = f.hair === 'coily' || f.hair === 'curly';
+    g.lineCap = 'round';
+    for (let i = 0; i < (curly ? 420 : 160); i++) {
+      const x = x0 + R() * (x1 - x0), y = y0 + R() * (y1 - y0);
+      g.strokeStyle = R() < 0.5 ? rgba(ch.hair, 0.3, 40 + R() * 30) : rgba(ch.hair, 0.4, -40);
+      if (curly) { const r = f.hair === 'coily' ? 3 + R() * 3 : 5 + R() * 7, s = R() * 6; g.lineWidth = 1.3; g.beginPath(); g.arc(x, y, r, s, s + 3.8); g.stroke(); }
+      else { g.lineWidth = 0.8 + R() * 1.6; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (x - 300) * 0.2, y + 30, x + (x - 300) * 0.35, y + 70); g.stroke(); }
+    }
+  }
+  function drawCap(geo, ch) {
+    const c = canvas(W, H), g = c.getContext('2d'), f = geo.f, cw = f.cheek, cap = geo.cap;
+    g.save(); g.clip(geo.face);
+    soft(g, (q) => { q.moveTo(300 - cw, 372); q.bezierCurveTo(300 - cw + 20, 300, 300 - cw * 0.55, 226, 300, 232); q.bezierCurveTo(300 + cw * 0.55, 226, 300 + cw - 20, 300, 300 + cw, 372); }, rgba(ch.skinShade, 0.55, -40), 16, 'stroke');
+    g.restore();
+    const hg = g.createLinearGradient(0, 120, 0, 360);
+    hg.addColorStop(0, shade(ch.hair, 18)); hg.addColorStop(1, shade(ch.hair, -18));
+    g.fillStyle = hg; g.fill(cap);
+    g.save(); g.clip(cap);
+    const curly = f.hair === 'coily' || f.hair === 'curly';
+    if (!curly) {
+      const R = rnd(rgbOf(ch.hair)[2] * 13 + 5); g.lineCap = 'round';
+      for (let i = 0; i < 260; i++) { // strands sweep from the part to the temples
+        const s = R() < 0.5 ? -1 : 1, k = R();
+        g.strokeStyle = R() < 0.55 ? rgba(ch.hair, 0.3, 30 + R() * 35) : rgba(ch.hair, 0.35, -40);
+        g.lineWidth = 0.8 + R() * 1.8;
+        g.beginPath(); g.moveTo(300 + s * R() * 6, 124 + R() * 10);
+        g.bezierCurveTo(300 + s * (40 + k * 80), 130 + k * 20, 300 + s * (cw * 0.6 + k * 60), 180 + k * 60, 300 + s * (cw + 10), 250 + k * 130);
+        g.stroke();
+      }
+      soft(g, ell(300 - cw * 0.45, 170, 60, 18, -0.4), rgba(ch.hair, 0.4, 70), 18); // sheen
+      soft(g, ell(300 + cw * 0.45, 170, 60, 18, 0.4), rgba(ch.hair, 0.25, 60), 18);
+      soft(g, (q) => { q.moveTo(300, 120); q.lineTo(300, 216); }, rgba(ch.skinShade, 0.6, -10), 4, 'stroke'); // part
+    } else hairTexture(g, ch, f, 300 - cw - 20, 110, 300 + cw + 20, 370, 61);
+    g.restore();
+    return c;
+  }
+  // alpha mask of the visible hair (for hair-wash / comb steps)
+  function hairMaskOf(geo, ch) {
+    const c = canvas(W, H), g = c.getContext('2d');
+    drawHair(g, ch, geo.f);
+    g.globalCompositeOperation = 'destination-out'; g.fill(geo.face); g.fill(SH);
+    g.globalCompositeOperation = 'source-over';
+    if (ch.band === 'none') { g.fillStyle = '#000'; g.fill(geo.cap); }
+    return c;
+  }
+
   function drawBand(geo, ch) {
+    if (ch.band === 'none') return drawCap(geo, ch);
     const c = canvas(W, H), g = c.getContext('2d');
     const kind = ch.band, B = BAND[kind] || BAND.bow;
     decorBehind(g, kind);
@@ -686,31 +758,180 @@ SA.Face = (function () {
     g.restore();
   }
 
+  // ---------- hairdos & outfits (salon levels) ----------
+  const itemOf = (id) => SA.CONFIG.style.find(s => s.id === id);
+  function hairBlob(g, ch, build, seed) {
+    const p = new Path2D(); build(p);
+    const b = g.createLinearGradient(0, 40, 0, 720);
+    b.addColorStop(0, shade(ch.hair, 26)); b.addColorStop(1, shade(ch.hair, -22));
+    g.fillStyle = b; g.fill(p);
+    g.save(); g.clip(p);
+    const R = rnd(seed); g.lineCap = 'round';
+    for (let i = 0; i < 160; i++) {
+      const x = R() * W, y = R() * H, a = R() * 6.28, r = 10 + R() * 26;
+      g.strokeStyle = R() < 0.5 ? rgba(ch.hair, 0.35, 45 + R() * 25) : rgba(ch.hair, 0.4, -40);
+      g.lineWidth = 1 + R() * 1.5; g.beginPath(); g.arc(x, y, r, a, a + 1.4); g.stroke();
+    }
+    g.restore();
+  }
+  function scrunchie(g, x, y, rx, ry, col) {
+    g.fillStyle = col; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 6.28); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.15)'; g.lineWidth = 2;
+    for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(x + k * rx * 0.35, y - ry); g.lineTo(x + k * rx * 0.35, y + ry); g.stroke(); }
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(x - rx * 0.3, y - ry * 0.4, rx * 0.35, ry * 0.25, 0, 0, 6.28); g.fill();
+  }
+  function braid(g, ch, x0, y0, x1, y1, seed) {
+    const n = 11;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1), x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, s = i % 2 ? 1 : -1, w = 24 - t * 8;
+      hairBlob(g, ch, (p) => p.ellipse(x + s * 6, y, w, 22, s * 0.6, 0, 6.28), seed + i);
+      g.strokeStyle = rgba(ch.hair, 0.5, -50); g.lineWidth = 2;
+      g.beginPath(); g.ellipse(x + s * 6, y, w, 22, s * 0.6, 0, 6.28); g.stroke();
+    }
+    scrunchie(g, x1, y1 + 18, 14, 9, '#ff8fb1');
+  }
+  function flower(g, x, y, r, col) {
+    g.fillStyle = col;
+    for (let k = 0; k < 5; k++) { const a = k * 1.2566; g.beginPath(); g.arc(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.55, 0, 6.28); g.fill(); }
+    g.fillStyle = '#ffe27a'; g.beginPath(); g.arc(x, y, r * 0.35, 0, 6.28); g.fill();
+  }
+  const UP = { bun: 1, spacebuns: 1, pony: 1, braids: 1 };
+  function isUp(look, art) {
+    if (!look || art.ch.band !== 'none') return false;
+    const it = itemOf(look.hairdo); return !!(it && UP[it.value]);
+  }
+  function drawHairdo(g, look, art) {
+    if (!look || art.ch.band !== 'none') return;
+    const it = itemOf(look.hairdo); if (!it || !it.value) return;
+    const ch = art.ch, cw = art.geo.f.cheek, k = it.value;
+    g.save();
+    if (k === 'bun') {
+      hairBlob(g, ch, (p) => p.arc(300, 96, 60, 0, 6.28), 5);
+      scrunchie(g, 300, 150, 44, 13, '#ff9cc2');
+    } else if (k === 'spacebuns') {
+      [-1, 1].forEach(s => { hairBlob(g, ch, (p) => p.arc(300 + s * cw * 0.6, 118, 46, 0, 6.28), 9 + s); scrunchie(g, 300 + s * cw * 0.6, 160, 30, 9, '#b8e0ff'); });
+    } else if (k === 'pony') {
+      const x = 300 + cw + 6;
+      hairBlob(g, ch, (p) => { p.moveTo(x - 10, 300); p.bezierCurveTo(x + 70, 340, x + 70, 520, x + 30, 690); p.bezierCurveTo(x + 10, 640, x - 20, 560, x - 24, 330); p.closePath(); }, 13);
+      scrunchie(g, x, 306, 20, 26, '#c9a7ff');
+    } else if (k === 'braids') {
+      braid(g, ch, 300 - cw - 18, 390, 300 - cw - 34, 668, 21);
+      braid(g, ch, 300 + cw + 18, 390, 300 + cw + 34, 668, 41);
+    } else if (k === 'crown') {
+      const cols = ['#ff9cc2', '#fff3f8', '#c9a7ff', '#ffb38a', '#9fd8ff'];
+      for (let i = 0; i <= 10; i++) {
+        const a = Math.PI + i * Math.PI / 10, x = 300 + Math.cos(a) * (cw + 6), y = 300 + Math.sin(a) * 172;
+        g.fillStyle = '#6fbf73'; g.beginPath(); g.ellipse(x + 10, y + 6, 12, 5, a, 0, 6.28); g.fill();
+        flower(g, x, y, 15 + (i % 2) * 5, cols[i % cols.length]);
+      }
+    }
+    g.restore();
+  }
+  function topPath(nw, nd) {
+    const p = new Path2D();
+    p.moveTo(0, 720); p.lineTo(4, 706);
+    p.bezierCurveTo(90, 688, 170, 676, 300 - nw, 668);
+    p.quadraticCurveTo(300, 668 + nd * 2, 300 + nw, 668);
+    p.bezierCurveTo(430, 676, 510, 688, 596, 706); p.lineTo(600, 720); p.closePath();
+    return p;
+  }
+  function drawOutfit(g, look, art) {
+    if (!look) return;
+    const ch = art.ch, cw = art.geo.f.cheek;
+    const top = itemOf(look.top), acc = itemOf(look.acc);
+    g.save();
+    if (top && top.value) {
+      const col = top.value, k = top.kind;
+      if (k === 'sweater') { // turtleneck
+        g.fillStyle = shade(col, -8); g.beginPath(); g.moveTo(244, 598); g.lineTo(356, 598); g.lineTo(360, 676); g.lineTo(240, 676); g.closePath(); g.fill();
+        g.strokeStyle = rgba(col, 0.6, -40); g.lineWidth = 2;
+        for (let x = 250; x < 356; x += 12) { g.beginPath(); g.moveTo(x, 602); g.lineTo(x, 672); g.stroke(); }
+      }
+      const p = k === 'kimono' ? topPath(30, 30) : k === 'cami' ? topPath(110, 6) : k === 'sweater' ? topPath(60, -4) : topPath(52, 14);
+      const tg = g.createLinearGradient(0, 660, 0, 720); tg.addColorStop(0, shade(col, 12)); tg.addColorStop(1, shade(col, -14));
+      g.fillStyle = tg; g.fill(p);
+      g.save(); g.clip(p);
+      if (k === 'kimono') {
+        g.strokeStyle = '#fff3f8'; g.lineWidth = 10; g.beginPath(); g.moveTo(240, 668); g.lineTo(300, 720); g.lineTo(360, 668); g.stroke();
+        for (let i = 0; i < 9; i++) flower(g, 40 + i * 64, 704 - (i % 2) * 8, 6, i % 2 ? '#ffffff' : '#ffd2e2');
+      } else if (k === 'hoodie') {
+        g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.beginPath(); g.moveTo(286, 690); g.lineTo(282, 720); g.moveTo(314, 690); g.lineTo(318, 720); g.stroke();
+        g.fillStyle = rgba(col, 0.9, -20); g.beginPath(); g.ellipse(300, 668, 70, 12, 0, 0, 6.28); g.fill();
+      } else if (k === 'cami') {
+        g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 2; g.setLineDash([4, 5]);
+        g.beginPath(); g.moveTo(186, 690); g.quadraticCurveTo(300, 716, 414, 690); g.stroke(); g.setLineDash([]);
+      } else if (k === 'tee') {
+        g.strokeStyle = rgba(col, 0.8, -30); g.lineWidth = 4; g.beginPath(); g.moveTo(248, 668); g.quadraticCurveTo(300, 698, 352, 668); g.stroke();
+        star(g, 420, 708, 8, '#ffffff');
+      }
+      g.restore();
+      if (k === 'cami') { g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(198, 690); g.lineTo(222, 650); g.moveTo(402, 690); g.lineTo(378, 650); g.stroke(); }
+    }
+    if (acc && acc.value) {
+      const k = acc.value;
+      if (k === 'pearls') {
+        for (let t = 0; t <= 1.0001; t += 1 / 14) { const u = 1 - t, x = u * u * 250 + 2 * u * t * 300 + t * t * 350, y = u * u * 650 + 2 * u * t * 704 + t * t * 650;
+          const pg = g.createRadialGradient(x - 2, y - 2, 1, x, y, 7); pg.addColorStop(0, '#ffffff'); pg.addColorStop(1, '#e6dccf');
+          g.fillStyle = pg; g.beginPath(); g.arc(x, y, 6.5, 0, 6.28); g.fill(); }
+      } else if (k === 'choker') {
+        g.fillStyle = '#3a2a40'; g.beginPath(); g.moveTo(250, 600); g.quadraticCurveTo(300, 614, 350, 600); g.lineTo(351, 614); g.quadraticCurveTo(300, 628, 249, 614); g.closePath(); g.fill();
+        heart(g, 300, 630, 12, '#ff6f9c');
+      } else if (k === 'hoops' || k === 'stars') {
+        [-1, 1].forEach(s => {
+          const x = 300 + s * (cw + 4), y = 458;
+          if (k === 'hoops') { g.strokeStyle = '#e8b84a'; g.lineWidth = 4; g.beginPath(); g.arc(x, y + 18, 16, 0, 6.28); g.stroke(); }
+          else star(g, x, y + 8, 11, '#ffd34d');
+        });
+      }
+    }
+    g.restore();
+  }
+
   // ---------- public ----------
   function build(ch) {
     const geo = geometry(feat(ch));
-    return {
-      ch, geo,
+    const art = {
+      ch, geo, lipTint: null,
       open: drawBase(geo, ch, true),
       closed: drawBase(geo, ch, false),
       top: drawBand(geo, ch),
+      hairMask: hairMaskOf(geo, ch),
     };
+    // hair pulled back, drawn lazily the first time an up-do is chosen
+    art.up = () => art._up || (art._up = (() => {
+      const gt = Object.assign({}, geo, { f: Object.assign({}, geo.f, { hair: 'tied', tiedFrom: geo.f.hair }) });
+      return { open: drawBase(gt, ch, true), closed: drawBase(gt, ch, false) };
+    })());
+    return art;
   }
 
   // Active client geometry, used by the Step Engine (zones, clipping, eye slots).
   const EYES = [{ x: 232, y: 398 }, { x: 368, y: 398 }];
-  let cur = geometry(DEF);
+  let cur = geometry(DEF), curTop = bandPath, hairA = null;
   function use(art) {
-    cur = art.geo;
+    cur = art.geo; curTop = art.ch.band === 'none' ? cur.cap : bandPath;
+    hairA = art.hairMask.getContext('2d').getImageData(0, 0, W, H).data;
     cur.eyes.forEach((e, i) => { EYES[i].x = e.x; EYES[i].y = e.y; });
   }
 
   // Returns a zone predicate for the coverage grid: skin under the band, minus eyes & lips.
   const probe = canvas(2, 2).getContext('2d');
   function inZone(x, y) {
-    return probe.isPointInPath(cur.face, x, y) && !probe.isPointInPath(bandPath, x, y) &&
+    return probe.isPointInPath(cur.face, x, y) && !probe.isPointInPath(curTop, x, y) &&
       !probe.isPointInPath(cur.eyeZones[0], x, y) && !probe.isPointInPath(cur.eyeZones[1], x, y) &&
       !probe.isPointInPath(cur.lips, x, y);
+  }
+  // Zones by name: face (skin), hair, lips, lids, cheeks
+  function inArea(name, x, y) {
+    if (!name || name === 'face') return inZone(x, y);
+    if (name === 'hair') { const xi = x | 0, yi = y | 0; return !!hairA && xi >= 0 && yi >= 0 && xi < W && yi < H && hairA[(yi * W + xi) * 4 + 3] > 100; }
+    return probe.isPointInPath(cur.areas[name], x, y);
+  }
+  // Clip for paint stamps of a zone (hair is masked at render time instead)
+  function clipArea(g, name) {
+    if (!name || name === 'face') return clipSkin(g);
+    if (name === 'hair') return;
+    g.clip(cur.areas[name]);
   }
 
   // Clip helper: face minus eyes & lips (used by mask/foam layers)
@@ -721,14 +942,17 @@ SA.Face = (function () {
     g.clip(p, 'evenodd');
   }
 
-  function thumbnail(art, size, dirtCanvas, look) {
+  function thumbnail(art, size, dirtCanvas, look, extra) {
     const c = canvas(size, Math.round(size * H / W)), g = c.getContext('2d');
     g.scale(size / W, size / W);
-    g.drawImage(art.open, 0, 0);
+    g.drawImage(isUp(look, art) ? art.up().open : art.open, 0, 0);
     if (look) drawLook(g, look, true, art.geo);
-    drawMouth(g, art.ch, dirtCanvas ? 'wince' : 'happy', look ? lookLip(look) : null);
+    drawMouth(g, art.ch, dirtCanvas ? 'wince' : 'happy', (look && lookLip(look)) || art.lipTint || null);
     if (dirtCanvas) g.drawImage(dirtCanvas, 0, 0);
+    if (extra) g.drawImage(extra, 0, 0);
+    if (look) drawOutfit(g, look, art);
     g.drawImage(art.top, 0, 0);
+    if (look) drawHairdo(g, look, art);
     return c;
   }
 
@@ -737,5 +961,5 @@ SA.Face = (function () {
     return it ? it.value : null;
   }
 
-  return { W, H, build, use, inZone, clipSkin, drawLook, drawMouth, lookLip, thumbnail, canvas, heart, star, EYES, get facePath() { return cur.face; } };
+  return { W, H, build, use, inZone, inArea, clipArea, drawHairdo, drawOutfit, isUp, clipSkin, drawLook, drawMouth, lookLip, thumbnail, canvas, heart, star, EYES, get facePath() { return cur.face; } };
 })();

@@ -109,11 +109,21 @@ SA.UI = (function () {
     U.refreshCoins();
   };
 
+  const PER = 5;
+  let page = -1;
+  const pages = () => Math.ceil(C.levels.length / PER);
+  function setPage(p) {
+    page = Math.max(0, Math.min(pages() - 1, p));
+    $('.setlbl').textContent = (page * PER + 1) + ' – ' + Math.min(C.levels.length, page * PER + PER);
+    $('[data-act=prevset]').disabled = page === 0;
+    $('[data-act=nextset]').disabled = page >= pages() - 1;
+  }
   function buildCards() {
     const wrap = $('#cards'); wrap.innerHTML = '';
     const next = SA.State.nextPlayable();
-    const rots = [-3, 2, -2, 3, -1, 2];
-    C.levels.forEach((L, i) => {
+    if (page < 0) page = Math.floor(C.levels.findIndex(l => l.id === next) / PER);
+    setPage(page);
+    C.levels.slice(page * PER, page * PER + PER).forEach((L, i) => {
       const rec = SA.State.level(L.id);
       const el = document.createElement('button');
       el.className = 'card' + (rec.unlocked ? '' : ' locked') + (L.id === next ? ' next' : '');
@@ -130,6 +140,7 @@ SA.UI = (function () {
       el.onclick = () => onCard(L, el);
       wrap.appendChild(el);
     });
+    if (page < pages() - 1) return;
     const b = document.createElement('button');
     b.className = 'card bonus locked'; b.style.setProperty('--r', '2deg');
     b.innerHTML = '<div class="art">' + ico('lock') + '<span>' + SA.t('bonus') + '</span></div><div class="cname">' + SA.t('soon') + '</div><div class="row">' + ico('star') + ico('star') + ico('star') + '</div>';
@@ -183,9 +194,10 @@ SA.UI = (function () {
   };
   function renderDots(stepStars, cur) {
     const L = C.levels.find(l => l.id === SA.Game.levelId());
-    const play = L.steps.filter(s => s !== 'style').length;
+    const play = L.steps.filter(s => C.steps[s].type !== 'style').length;
     let h = '';
-    for (let k = 0; k < play; k++) h += ico('star', k < stepStars.length ? (stepStars[k] >= 2 ? 'on' : 'on') : (k === cur ? 'cur' : ''));
+    cur = stepStars.length;
+    for (let k = 0; k < play; k++) h += ico('star', k < stepStars.length ? 'on' : (k === cur ? 'cur' : ''));
     $('.step-dots').innerHTML = h;
   }
   U.setProgress = function (p) {
@@ -214,11 +226,13 @@ SA.UI = (function () {
   };
 
   // ---------- style shop ----------
-  let styleCat = 'lips', styleSel = null, styleFromStep = false;
-  U.openStyle = function (open, fromHud) {
+  let styleCat = 'lips', styleSel = null, styleFromStep = false, cats = C.styleCats;
+  U.openStyle = function (open, fromHud, onlyCats) {
     const el = $('#style');
     if (!open) { el.classList.add('hidden'); syncFreeze(); return; }
     styleFromStep = !fromHud;
+    cats = onlyCats || C.styleCats;
+    if (!cats.includes(styleCat)) styleCat = cats[0];
     styleSel = null;
     el.classList.remove('hidden');
     U.preview = Object.assign({}, SA.State.data.look);
@@ -227,14 +241,16 @@ SA.UI = (function () {
   };
   function buildTabs() {
     const w = $('.tabs'); w.innerHTML = '';
-    C.styleCats.forEach(c => {
+    cats.forEach(c => {
       const b = document.createElement('button'); b.className = 'tab' + (c === styleCat ? ' on' : '');
       b.textContent = SA.t('cat_' + c);
       b.onclick = () => { SA.Audio.click(); styleCat = c; styleSel = null; buildTabs(); buildItems(); };
       w.appendChild(b);
     });
   }
+  const LIVE = { hairdo: '50% 0%', top: '50% 100%', acc: '50% 75%' };
   function swatch(it) {
+    if (LIVE[it.cat]) return '<span class="sw live"></span>';
     if (!it.value) return '<span class="sw" style="background:#f3eef8">∅</span>';
     if (it.cat === 'sticker') return '<span class="sw" style="background:#fff3f8">' + ({ hearts: '♥', stars: '★', freckles: '⋰' }[it.value]) + '</span>';
     return '<span class="sw" style="background:' + it.value + '"></span>';
@@ -247,6 +263,12 @@ SA.UI = (function () {
       const has = owned.includes(it.id);
       b.className = 'item' + (U.preview[it.cat] === it.id ? ' sel' : '');
       b.innerHTML = swatch(it) + (has ? (SA.State.data.look[it.cat] === it.id ? ico('check') : '') : '<span class="price">' + ico('coin') + it.cost + '</span>');
+      const live = b.querySelector('.sw.live');
+      if (live) { // mini preview of the client wearing this item
+        const look = Object.assign({}, U.preview); look[it.cat] = it.id;
+        const t = SA.Game.thumbFor(SA.Game.levelId(), look, 120);
+        t.style.objectPosition = t.style.transformOrigin = LIVE[it.cat]; live.appendChild(t);
+      }
       const chk = b.querySelector('.check-ico'); if (chk) chk.style.cssText = 'width:1rem;height:1rem;color:#4fae35;position:absolute;top:4px;right:4px';
       b.onclick = () => {
         SA.Audio.click();
@@ -384,6 +406,8 @@ SA.UI = (function () {
         case 'styleDone': SA.Audio.click(); closeStyle(); break;
         case 'buy': buyStyle(); break;
         case 'chest': claimChest(); break;
+        case 'prevset': SA.Audio.click(); setPage(page - 1); buildCards(); break;
+        case 'nextset': SA.Audio.click(); setPage(page + 1); buildCards(); break;
         case 'next': SA.Audio.click(); finaleNext(); break;
         case 'replay': SA.Audio.click(); U.startLevel(finData.levelId); break;
         case 'menu': SA.Audio.click(); $('#finale').classList.add('hidden'); U.showMenu(); break;

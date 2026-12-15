@@ -67,6 +67,8 @@ window.SA = window.SA || {};
     });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => cv.addEventListener(t, (e) => SA.Game.pointerUp(e)));
     cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') SA.Game.pointerUp(e); });
+    // Safari counts only touchend/click/keydown as audio-unlocking gestures
+    ['touchend', 'pointerup', 'click', 'keydown'].forEach(t => document.addEventListener(t, () => SA.Audio.unlock(), { capture: true, passive: true }));
     window.addEventListener('blur', () => SA.Game.cancelInput());
     document.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('gesturestart', (e) => e.preventDefault());

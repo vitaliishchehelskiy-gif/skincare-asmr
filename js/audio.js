@@ -7,14 +7,20 @@ SA.Audio = (function () {
   let intensity = 0, popAcc = 0, nextChord = 0, chordIdx = 0;
 
   const PROFILES = {
-    pad:   { buf: 'white', type: 'bandpass', f0: 1600, f1: 3600, q: 0.7, max: 0.32, pops: 0 },
-    foam:  { buf: 'white', type: 'highpass', f0: 2200, f1: 4200, q: 0.5, max: 0.14, pops: 34, popF: [1800, 4200], popV: 0.08 },
-    scrub: { buf: 'white', type: 'bandpass', f0: 2600, f1: 4800, q: 1.4, max: 0.22, pops: 50, popF: [3000, 6000], popV: 0.05 },
-    water: { buf: 'brown', type: 'lowpass',  f0: 600,  f1: 1500, q: 0.6, max: 0.6,  pops: 8,  popF: [600, 1400],  popV: 0.10 },
-    cream: { buf: 'brown', type: 'bandpass', f0: 350,  f1: 900,  q: 2.2, max: 0.55, pops: 6,  popF: [250, 500],   popV: 0.12 },
-    serum: { buf: 'pink',  type: 'bandpass', f0: 1000, f1: 2200, q: 1.2, max: 0.25, pops: 10, popF: [900, 1800],  popV: 0.07 },
-    stone: { buf: 'pink',  type: 'lowpass',  f0: 500,  f1: 1300, q: 3.0, max: 0.35, pops: 0 },
-    peel:  { buf: 'white', type: 'bandpass', f0: 900,  f1: 2600, q: 2.0, max: 0.2,  pops: 70, popF: [1200, 3500], popV: 0.06 },
+    pad:   { buf: 'white', type: 'bandpass', f0: 1600, f1: 3600, q: 0.7, max: 0.5,  pops: 12, popF: [2500, 5000], popV: 0.04 },
+    foam:  { buf: 'white', type: 'highpass', f0: 2200, f1: 4200, q: 0.5, max: 0.24, pops: 40, popF: [1800, 4200], popV: 0.1 },
+    scrub: { buf: 'white', type: 'bandpass', f0: 2600, f1: 4800, q: 1.4, max: 0.36, pops: 60, popF: [3000, 6000], popV: 0.07 },
+    water: { buf: 'brown', type: 'lowpass',  f0: 700,  f1: 1600, q: 0.6, max: 0.9,  pops: 14, popF: [600, 1400],  popV: 0.14, steady: 0.55 },
+    cream: { buf: 'brown', type: 'bandpass', f0: 350,  f1: 900,  q: 2.2, max: 0.8,  pops: 10, popF: [250, 500],   popV: 0.16 },
+    serum: { buf: 'pink',  type: 'bandpass', f0: 1000, f1: 2200, q: 1.2, max: 0.4,  pops: 12, popF: [900, 1800],  popV: 0.09 },
+    stone: { buf: 'pink',  type: 'lowpass',  f0: 500,  f1: 1300, q: 3.0, max: 0.55, pops: 4,  popF: [300, 600],   popV: 0.08 },
+    peel:  { buf: 'white', type: 'bandpass', f0: 900,  f1: 2600, q: 2.0, max: 0.32, pops: 80, popF: [1200, 3500], popV: 0.08 },
+    comb:  { buf: 'white', type: 'bandpass', f0: 3000, f1: 5200, q: 3.0, max: 0.3,  pops: 110, popF: [3500, 6500], popV: 0.06 },
+    dryer: { buf: 'brown', type: 'lowpass',  f0: 900,  f1: 1500, q: 0.8, max: 0.75, pops: 0, steady: 1, hum: 180 },
+    spray: { buf: 'white', type: 'highpass', f0: 4500, f1: 6000, q: 0.7, max: 0.28, pops: 0, steady: 1 },
+    mbrush:{ buf: 'pink',  type: 'bandpass', f0: 1800, f1: 3400, q: 0.9, max: 0.5,  pops: 8,  popF: [2000, 4000], popV: 0.04 },
+    roller:{ buf: 'white', type: 'bandpass', f0: 1200, f1: 2400, q: 1.6, max: 0.36, pops: 90, popF: [700, 2200],  popV: 0.07 },
+    curl:  { buf: 'white', type: 'highpass', f0: 3200, f1: 4400, q: 0.6, max: 0.2,  pops: 50, popF: [4000, 7000], popV: 0.05, steady: 1 },
   };
 
   // Short filtered noise burst (pat / squish)
@@ -44,21 +50,28 @@ SA.Audio = (function () {
   function applyGains() {
     if (!ctx) return;
     const t = ctx.currentTime;
-    master.gain.setTargetAtTime(platformOn && soundOn ? 1 : 0, t, 0.03);
-    music.gain.setTargetAtTime(musicOn ? 0.10 : 0, t, 0.3);
+    master.gain.setTargetAtTime(platformOn && soundOn ? 1.2 : 0, t, 0.03);
+    music.gain.setTargetAtTime(musicOn ? 0.16 : 0, t, 0.3);
   }
 
   function unlock() {
     if (ctx) { if (ctx.state === 'suspended' && !SA.paused) ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
+    // iOS: play through the ringer switch like a media app
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignore */ }
     ctx = new AC();
-    master = ctx.createGain(); master.connect(ctx.destination);
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 4; comp.connect(ctx.destination);
+    master = ctx.createGain(); master.connect(comp);
     sfx = ctx.createGain(); sfx.gain.value = 1; sfx.connect(master);
     music = ctx.createGain(); music.gain.value = 0; music.connect(master);
     makeBuffers();
     applyGains();
     nextChord = ctx.currentTime + 0.3;
+    // a silent buffer started inside the gesture unlocks output on iOS/Safari
+    const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0);
+    if (ctx.state === 'suspended') ctx.resume();
   }
 
   function startTool(name) {
@@ -71,14 +84,21 @@ SA.Audio = (function () {
     const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     src.connect(filt); filt.connect(g);
     if (pan) { g.connect(pan); pan.connect(sfx); } else g.connect(sfx);
-    src.start();
-    voice = { src, filt, g, pan, p, name };
+    src.start(0, Math.random());
+    let hum = null;
+    if (p.hum) { // motor hum of the dryer
+      hum = ctx.createOscillator(); hum.type = 'sawtooth'; hum.frequency.value = p.hum;
+      const hg = ctx.createGain(); hg.gain.value = 0.025; const hf = ctx.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 600;
+      hum.connect(hf); hf.connect(hg); hg.connect(g); hum.start();
+    }
+    voice = { src, filt, g, pan, p, name, hum };
+    if (p.steady) g.gain.setTargetAtTime(p.max * p.steady, ctx.currentTime, 0.06);
   }
 
   function stopTool() {
     if (!voice) return;
     const v = voice; voice = null;
-    try { v.g.gain.setTargetAtTime(0, ctx.currentTime, 0.04); v.src.stop(ctx.currentTime + 0.3); } catch (e) { /* ignore */ }
+    try { v.g.gain.setTargetAtTime(0, ctx.currentTime, 0.06); v.src.stop(ctx.currentTime + 0.4); if (v.hum) v.hum.stop(ctx.currentTime + 0.4); } catch (e) { /* ignore */ }
   }
 
   // speed01: normalized gesture speed 0..1, panX: -1..1
@@ -86,8 +106,11 @@ SA.Audio = (function () {
     intensity = speed01;
     if (!voice || !ctx) return;
     const t = ctx.currentTime, p = voice.p;
-    const k = Math.min(1, speed01);
-    voice.g.gain.setTargetAtTime(p.max * Math.pow(k, 0.8), t, 0.05);
+    // ASMR: slow strokes must be clearly audible, speed only adds a little texture
+    const k = Math.min(1, speed01), moving = k > 0.015;
+    const base = p.steady ? p.steady : 0.08;
+    const lvl = moving ? Math.max(base, 0.55 + 0.45 * Math.pow(k, 0.6)) : base;
+    voice.g.gain.setTargetAtTime(p.max * lvl, t, moving ? 0.04 : 0.12);
     voice.filt.frequency.setTargetAtTime(p.f0 + (p.f1 - p.f0) * k, t, 0.08);
     if (voice.pan && panX != null) voice.pan.pan.setTargetAtTime(Math.max(-0.8, Math.min(0.8, panX)), t, 0.1);
   }
@@ -140,8 +163,8 @@ SA.Audio = (function () {
   function update(dt) {
     if (!ctx || ctx.state !== 'running') return;
     scheduleMusic();
-    if (voice && voice.p.pops && intensity > 0.05) {
-      popAcc += dt * voice.p.pops * intensity;
+    if (voice && voice.p.pops && (intensity > 0.015 || voice.p.steady)) {
+      popAcc += dt * voice.p.pops * (0.45 + Math.min(1, intensity) * 0.55);
       while (popAcc > 1) {
         popAcc -= Math.random() * 2;
         const [a, b] = voice.p.popF;
@@ -168,5 +191,9 @@ SA.Audio = (function () {
     tap() { burst(500 + Math.random() * 200, 1.5, 0.9, 0.09); blip(320 + Math.random() * 60, 0.08, 0.07); },
     pluck() { blip(2400 + Math.random() * 600, 0.1, 0.04, 'triangle'); burst(3000, 4, 0.4, 0.03); },
     squish() { burst(350, 2, 1.0, 0.18); blip(500, 0.06, 0.15); },
+    spritz() { burst(6000, 0.8, 0.9, 0.22); burst(4500, 1, 0.5, 0.12); },
+    sizzle() { burst(5200, 0.7, 0.7, 0.35); blip(1800, 0.03, 0.2, 'triangle'); },
+    swish() { burst(1400, 0.8, 0.8, 0.25); },
+    pick() { chime([79, 86], 0.05, 0.09); burst(2500, 1.2, 0.4, 0.06); },
   };
 })();

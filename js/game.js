@@ -10,7 +10,10 @@ SA.Game = (function () {
   const BRUSH = { erase: 1, lather: 1, paint: 1 };
   const CALM = { erase: 1, lather: 1, paint: 1, trace: 1, peel: 1 };
   const GLITTER = ['#ff7ab8', '#7ad7ff', '#ffe066', '#c49bff', '#ffffff', '#9ff2c4'];
-  let zone = null;
+  const HAIR_L = { hairWet: 1, hairFoam: 1, shine: 1 };
+  // translucent paint layers: painted flat, shown at this alpha (no blotchy build-up)
+  const LA = { shine: 0.3, hairWet: 0.5, found: 0.4, lidL: 0.62, cheekL: 0.34 };
+  let zones = {}, tangles = [], applied = {}, scratchC = null, hairOn = false;
 
   const G = { active: false, frozen: false, phase: 'idle' };
   let L = null, art = null, layers = {}, spots = [], beforeThumb = null;
@@ -32,12 +35,23 @@ SA.Game = (function () {
     const n = parseInt(hex.slice(1), 16);
     return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
   }
-  function buildZone() {
-    zone = new Uint8Array(NC);
-    for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
-      if (SA.Face.inZone((gx + 0.5) * CS, (gy + 0.5) * CS)) zone[gy * GW + gx] = 1;
-    }
+  function tone(hex, amt, a) {
+    const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, v + amt)));
+    return 'rgba(' + c.join(',') + ',' + a + ')';
   }
+  // coverage zones by name (face skin, hair, lips, lids, cheeks), built lazily per level
+  function zoneOf(name) {
+    name = name || 'face';
+    if (!zones[name]) {
+      const z = new Uint8Array(NC);
+      for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
+        if (SA.Face.inArea(name, (gx + 0.5) * CS, (gy + 0.5) * CS)) z[gy * GW + gx] = 1;
+      }
+      zones[name] = z;
+    }
+    return zones[name];
+  }
+  function scratch() { if (!scratchC) scratchC = SA.Face.canvas(W, H); return scratchC; }
   function forCells(tx, ty, r, fn) {
     const x0 = Math.max(0, Math.floor((tx - r) / CS)), x1 = Math.min(GW - 1, Math.floor((tx + r) / CS));
     const y0 = Math.max(0, Math.floor((ty - r) / CS)), y1 = Math.min(GH - 1, Math.floor((ty + r) / CS));
@@ -47,7 +61,17 @@ SA.Game = (function () {
       if (d2 <= r2) fn(gy * GW + gx, Math.sqrt(d2) / r);
     }
   }
-  function randomZonePoint(R, avoid, minD) {
+  function randomZonePoint(R, avoid, minD, zname) {
+    if (zname && zname !== 'face') {
+      const z = zoneOf(zname);
+      for (let k = 0; k < 400; k++) {
+        const i = Math.floor(R() * NC); if (!z[i]) continue;
+        const x = (i % GW + 0.5) * CS, y = (Math.floor(i / GW) + 0.5) * CS;
+        if (y > 660 || (avoid && avoid.some(p => dist(p.x, p.y, x, y) < minD))) continue;
+        return { x, y };
+      }
+      return { x: 300 - art.geo.f.cheek - 30, y: 420 };
+    }
     for (let k = 0; k < 200; k++) {
       const x = 150 + R() * 300, y = 280 + R() * 360;
       if (!SA.Face.inZone(x, y)) continue;
@@ -68,7 +92,10 @@ SA.Game = (function () {
   }
 
   // ---------- client mood & speech ----------
-  function setMood(kind, dur) { mood.kind = kind; mood.t = dur; }
+  function setMood(kind, dur) {
+    if (def && def.tint && G.phase === 'play' && st && st.phase === 'play') kind = 'neutral'; // keep the lips still while painting them
+    mood.kind = kind; mood.t = dur;
+  }
   function say(textOrKind, life, raw) {
     const text = raw ? textOrKind : SA.tReact(textOrKind);
     bubble = { text, t: 0, life: life || 1.8 };
@@ -161,7 +188,29 @@ SA.Game = (function () {
     },
   };
 
+  // frizzy knots in the hair for the comb step
+  function genTangles() {
+    tangles = [];
+    if (!L.tangle) return;
+    const g = ctxOf(layers.tangle), R = rng(L.tangle.seed), col = L.character.hair;
+    for (let n = 0; n < L.tangle.count; n++) { const p = randomZonePoint(R, tangles, 64, 'hair'); tangles.push({ x: p.x, y: p.y, r: 42 }); }
+    g.lineCap = 'round';
+    tangles.forEach(t => {
+      for (let k = 0; k < 70; k++) {
+        const a = R() * 6.28, r = Math.sqrt(R()) * t.r * 0.85, x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r, rr = 5 + R() * 15, s = R() * 6;
+        g.strokeStyle = R() < 0.5 ? tone(col, 55 + R() * 40, 0.75) : tone(col, -30, 0.8);
+        g.lineWidth = 1 + R() * 1.6; g.beginPath(); g.arc(x, y, rr, s, s + 3.5 + R() * 2.5); g.stroke();
+      }
+      for (let k = 0; k < 6; k++) { // flyaways
+        const a = R() * 6.28; g.strokeStyle = tone(col, 40, 0.7); g.lineWidth = 1;
+        g.beginPath(); g.moveTo(t.x, t.y); g.quadraticCurveTo(t.x + Math.cos(a) * 40, t.y + Math.sin(a) * 10, t.x + Math.cos(a) * 60, t.y + Math.sin(a) * 50); g.stroke();
+      }
+    });
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(art.hairMask, 0, 0); g.globalCompositeOperation = 'source-over';
+  }
+
   function genDirt() {
+    if (!L.dirt) { spots = []; return; }
     const g = ctxOf(layers.dirt), R = rng(L.dirt.seed);
     spots = [];
     g.save(); SA.Face.clipSkin(g);
@@ -189,12 +238,15 @@ SA.Game = (function () {
   }
   function paintColor(d) {
     d = d || def;
+    const ov = d === def && L.colors && L.colors[stepId];
+    if (ov) return [ov, d.alpha != null ? d.alpha : 0.8];
+    if (d.color === 'skin') return [L.character.skin, d.alpha];
     if (d.color) return [d.color, d.alpha != null ? d.alpha : (d.layer === 'glow' ? 0.45 : 0.92)];
     if (d.layer === 'mask') return [L.mask || '#8fc79a', 0.92];
     return ['#ffffff', 0.45];
   }
   function paintBlob(g, tx, ty, rr, d) {
-    const [col, a] = paintColor(d);
+    const [col, a0] = paintColor(d), a = LA[(d || def).layer] ? 1 : a0;
     const gr = g.createRadialGradient(tx, ty, 0, tx, ty, rr);
     gr.addColorStop(0, hexA(col, a)); gr.addColorStop(0.6, hexA(col, a)); gr.addColorStop(1, hexA(col, 0));
     g.fillStyle = gr; g.beginPath(); g.arc(tx, ty, rr, 0, 6.28); g.fill();
@@ -213,7 +265,7 @@ SA.Game = (function () {
       g.fillStyle = gr; g.beginPath(); g.arc(tx, ty, rr, 0, 6.28); g.fill(); g.restore();
       return;
     }
-    g.save(); SA.Face.clipSkin(g);
+    g.save(); SA.Face.clipArea(g, def.zone);
     if (def.type === 'lather') {
       const gr = g.createRadialGradient(tx, ty, 0, tx, ty, R);
       gr.addColorStop(0, 'rgba(255,255,255,0.16)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
@@ -230,11 +282,12 @@ SA.Game = (function () {
   }
   function makeFill() {
     const c = SA.Face.canvas(W, H), g = ctxOf(c);
-    g.save(); SA.Face.clipSkin(g);
+    g.save(); SA.Face.clipArea(g, def.zone);
     if (def.type === 'lather') {
       g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(0, 0, W, H);
-      for (let i = 0; i < 500; i++) bubbleDot(g, 130 + Math.random() * 340, 250 + Math.random() * 420, 10);
-    } else { const [col, a] = paintColor(); g.fillStyle = hexA(col, a); g.fillRect(0, 0, W, H); }
+      const hair = def.zone === 'hair';
+      for (let i = 0; i < (hair ? 1100 : 500); i++) bubbleDot(g, hair ? Math.random() * W : 130 + Math.random() * 340, hair ? 90 + Math.random() * 630 : 250 + Math.random() * 420, 10);
+    } else { const [col, a] = paintColor(); g.fillStyle = hexA(col, LA[def.layer] ? 1 : a); g.fillRect(0, 0, W, H); }
     g.restore();
     return c;
   }
@@ -281,7 +334,7 @@ SA.Game = (function () {
       },
       spawn() {
         if (st.spawned >= def.count) return;
-        const p = randomZonePoint(st.R, st.drops.filter(d => !d.hit), 95);
+        const p = randomZonePoint(st.R, st.drops.filter(d => !d.hit), 95, def.zone);
         st.drops.push({ x: p.x, y: p.y, r: 34, age: 0, hit: false, pop: 0 });
         st.spawned++;
       },
@@ -290,10 +343,11 @@ SA.Game = (function () {
         st.drops.forEach(d => { if (d.hit) return; const q = dist(d.x, d.y, tx, ty); if (q < d.r * 1.5 && q < bd) { bd = q; best = d; } });
         if (!best) return;
         best.hit = true; doneCount++;
-        const g = ctxOf(layers[def.layer]); g.save(); SA.Face.clipSkin(g); paintBlob(g, best.x, best.y, 70); g.restore();
+        const g = ctxOf(layers[def.layer]); g.save(); SA.Face.clipArea(g, def.zone); paintBlob(g, best.x, best.y, 70); g.restore();
         const [sx, sy] = toScr(best.x, best.y);
-        for (let k = 0; k < 8; k++) { const a = k * 0.785; SA.FX.spawn('drop', sx, sy, Math.cos(a) * 90, Math.sin(a) * 90 - 60, 0.5, 4, hexA(def.color || '#ffffff', 0.9)); }
-        SA.Audio.tap();
+        for (let k = 0; k < 8; k++) { const a = k * 0.785; SA.FX.spawn(def.sfx === 'spritz' ? 'sparkle' : 'drop', sx, sy, Math.cos(a) * 90, Math.sin(a) * 90 - 60, 0.5, 4, hexA(def.color || '#ffffff', 0.9)); }
+        (SA.Audio[def.sfx] || SA.Audio.tap)();
+        tool.x = sx; tool.y = sy;
         setMood('happy', 0.5);
         if (doneCount % 5 === 0 && bubbleCd <= 0) say('good');
         this.spawn();
@@ -323,7 +377,7 @@ SA.Game = (function () {
 
     trace: {
       setup() {
-        st.paths = GUA.map(([a, c, b]) => ({ pts: quadPts(a, c, b, 8), idx: 0 }));
+        st.paths = (def.paths === 'curls' ? curlPaths() : GUA).map(([a, c, b]) => ({ pts: quadPts(a, c, b, 8), idx: 0 }));
         st.pi = 0; total = st.paths.reduce((s, p) => s + p.pts.length - 1, 0);
       },
       move(tx, ty) {
@@ -332,8 +386,14 @@ SA.Game = (function () {
         let adv = P.idx;
         for (let k = P.idx + 1; k <= end; k++) if (dist(tx, ty, P.pts[k].x, P.pts[k].y) < 44) adv = k;
         if (adv > P.idx) {
-          const g = ctxOf(layers[def.layer]); g.save(); SA.Face.clipSkin(g);
-          for (let k = P.idx + 1; k <= adv; k++) paintBlob(g, P.pts[k].x, P.pts[k].y, 26);
+          const g = ctxOf(layers[def.layer]); g.save(); SA.Face.clipArea(g, def.zone);
+          for (let k = P.idx + 1; k <= adv; k++) {
+            paintBlob(g, P.pts[k].x, P.pts[k].y, 26);
+            if (def.paths === 'curls' && k % 3 === 0) { // spiral curl highlight
+              g.strokeStyle = '#ffffff'; g.lineWidth = 2.5;
+              g.beginPath(); g.ellipse(P.pts[k].x, P.pts[k].y, 15, 9, 0.5, 0, 5.2); g.stroke();
+            }
+          }
           g.restore();
           doneCount += adv - P.idx; P.idx = adv;
           if (P.idx >= P.pts.length - 1) {
@@ -487,6 +547,19 @@ SA.Game = (function () {
     },
   };
 
+  // curling-iron lanes down both sides of the hair
+  function curlPaths() {
+    const f = art.geo.f, cw = f.cheek, h = f.hair;
+    const oh = h === 'coily' ? 110 : h === 'curly' ? 70 : 42, yEnd = h === 'bob' ? 600 : h === 'coily' ? 480 : h === 'curly' ? 570 : 650;
+    const qs = h === 'coily' || h === 'curly' ? [0.15, 0.4] : [0.3, 0.75];
+    const out = [];
+    [-1, 1].forEach(s => qs.forEach((q, j) => {
+      const x = 300 + s * (cw + oh * q);
+      out.push([[x, 330 + j * 30], [x + s * 12, (330 + yEnd) / 2], [x - s * 4, yEnd]]);
+    }));
+    return out;
+  }
+
   function drawCucumber(g, x, y) {
     g.save(); g.translate(x, y);
     g.fillStyle = '#4f9a45'; g.beginPath(); g.arc(0, 0, 44, 0, 6.28); g.fill();
@@ -517,18 +590,19 @@ SA.Game = (function () {
     idleSaid = false; gentleT = 0;
     if (def.type === 'style') {
       G.phase = 'style'; previewLook = Object.assign({}, SA.State.data.look);
-      SA.UI.openStyle(true);
+      SA.UI.openStyle(true, false, def.cats);
       return;
     }
+    const zone = zoneOf(def.zone), sp = def.layer === 'dirt' ? spots : def.layer === 'tangle' ? tangles : null;
     G.phase = 'play';
     total = 0; doneCount = 0;
     if (BRUSH[def.type]) {
       for (let i = 0; i < NC; i++) {
         let t = 0;
         if (zone[i]) {
-          if (def.type === 'erase' && def.layer === 'dirt') {
+          if (def.type === 'erase' && sp) {
             const x = (i % GW + 0.5) * CS, y = (Math.floor(i / GW) + 0.5) * CS;
-            for (let k = 0; k < spots.length; k++) { const s = spots[k], dx = x - s.x, dy = y - s.y; if (dx * dx + dy * dy <= s.r * s.r) { t = 1; break; } }
+            for (let k = 0; k < sp.length; k++) { const s = sp[k], dx = x - s.x, dy = y - s.y; if (dx * dx + dy * dy <= s.r * s.r) { t = 1; break; } }
           } else t = 1;
         }
         target[i] = t; total += t;
@@ -560,6 +634,7 @@ SA.Game = (function () {
     if (def.layer && (def.type === 'erase' || def.absorb || def.type === 'peel')) ctxOf(layers[def.layer]).clearRect(0, 0, W, H);
     else if (fillCanvas) ctxOf(layers[def.layer]).drawImage(fillCanvas, 0, 0);
     if (def.absorb) ctxOf(layers.burn).clearRect(0, 0, W, H);
+    if (def.tint) { art.lipTint = paintColor()[0]; ctxOf(layers[def.layer]).clearRect(0, 0, W, H); }
     fillCanvas = null;
     stepStars.push(st.stars);
     const coins = st.skipped ? 0 : C.economy.coinsPerStep[st.stars - 1];
@@ -592,7 +667,10 @@ SA.Game = (function () {
     const rec = SA.State.level(L.id);
     rec.stars = Math.max(rec.stars || 0, stars);
     SA.State.save(true);
-    const after = SA.Face.thumbnail(art, 260, null, SA.State.data.look);
+    const ex = SA.Face.canvas(W, H), eg = ctxOf(ex);
+    ['found', 'lidL', 'cheekL'].forEach(n => { eg.globalAlpha = LA[n]; eg.drawImage(layers[n], 0, 0); }); eg.globalAlpha = 1;
+    if (hairOn && !SA.Face.isUp(SA.State.data.look, art)) { eg.globalAlpha = LA.shine; eg.drawImage(maskedHair('shine', 1, 0), 0, 0); eg.globalAlpha = 1; }
+    const after = SA.Face.thumbnail(art, 260, null, lookFor(L, SA.State.data.look), ex);
     SA.Audio.levelDone();
     SA.FX.confetti(view.w, 90);
     say('done', 3);
@@ -608,11 +686,13 @@ SA.Game = (function () {
   // ---------- public API ----------
   G.start = function (levelId) {
     L = C.levels.find(l => l.id === levelId);
-    art = SA.Face.build(L.character);
-    SA.Face.use(art); buildZone();
-    layers = { dirt: SA.Face.canvas(W, H), foam: SA.Face.canvas(W, H), mask: SA.Face.canvas(W, H), glow: SA.Face.canvas(W, H), burn: SA.Face.canvas(W, H) };
-    genDirt();
-    const tmp = SA.Face.canvas(W, H), tg = ctxOf(tmp); tg.drawImage(layers.burn, 0, 0); tg.drawImage(layers.dirt, 0, 0);
+    art = artFor(L); art.lipTint = null;
+    SA.Face.use(art); zones = {}; applied = {};
+    layers = {};
+    ['dirt', 'foam', 'mask', 'glow', 'burn', 'found', 'lidL', 'cheekL', 'lipstick', 'hairWet', 'hairFoam', 'tangle', 'shine'].forEach(n => { layers[n] = SA.Face.canvas(W, H); });
+    hairOn = !!L.tangle || L.steps.some(s => C.steps[s].zone === 'hair');
+    genDirt(); genTangles();
+    const tmp = SA.Face.canvas(W, H), tg = ctxOf(tmp); tg.drawImage(layers.burn, 0, 0); tg.drawImage(layers.dirt, 0, 0); tg.drawImage(layers.tangle, 0, 0);
     beforeThumb = SA.Face.thumbnail(art, 260, tmp);
     stepStars = []; coinsEarned = 0; stepIdx = -1; previewLook = null;
     G.active = true; G.frozen = false;
@@ -630,11 +710,19 @@ SA.Game = (function () {
   G.canSkip = () => G.phase === 'play' && st && st.phase === 'play';
   G.skip = function () { if (G.canSkip()) finish(true); };
   G.setPreviewLook = function (look) { previewLook = look; };
-  G.styleDone = function () { previewLook = null; SA.UI.openStyle(false); nextStep(); };
+  G.styleDone = function () { if (def && def.cats) def.cats.forEach(c => { applied[c] = true; }); previewLook = null; SA.UI.openStyle(false); nextStep(); };
   G.inStyleStep = () => G.phase === 'style';
+  const artCache = {};
+  // hairstyle / outfit only show on levels that have that step
+  function lookFor(lv, look) {
+    const out = Object.assign({}, look), has = (c) => lv.steps.some(s => (C.steps[s].cats || []).includes(c));
+    ['hairdo', 'top', 'acc'].forEach(c => { if (!has(c)) out[c] = null; });
+    return out;
+  }
+  function artFor(lv) { return artCache[lv.id] || (artCache[lv.id] = SA.Face.build(lv.character)); }
   G.thumbFor = function (levelId, look, size) {
     const lv = C.levels.find(l => l.id === levelId);
-    return SA.Face.thumbnail(SA.Face.build(lv.character), size || 150, null, look);
+    return SA.Face.thumbnail(artFor(lv), size || 150, null, look && lookFor(lv, look));
   };
 
   G.resize = function (w, h) {
@@ -693,37 +781,58 @@ SA.Game = (function () {
     const showLook = G.phase === 'style' || G.phase === 'finale';
     const look = previewLook || SA.State.data.look;
     g.save(); g.translate(rect.x, rect.y); g.scale(rect.s, rect.s);
-    g.drawImage(eyesOpen ? art.open : art.closed, 0, 0);
+    const lk = lookFor(L, look), dressed = { hairdo: showLook || applied.hairdo ? lk.hairdo : null, top: showLook || applied.top ? lk.top : null, acc: showLook || applied.acc ? lk.acc : null };
+    const upDo = SA.Face.isUp(dressed, art), base = upDo ? art.up() : art;
+    g.drawImage(eyesOpen ? base.open : base.closed, 0, 0);
     if (showLook) SA.Face.drawLook(g, look, true);
-    SA.Face.drawMouth(g, art.ch, mood.kind, showLook ? SA.Face.lookLip(look) : null);
+    SA.Face.drawMouth(g, art.ch, mood.kind, (showLook && SA.Face.lookLip(look)) || art.lipTint);
     const vanish = def && (def.type === 'erase' || def.absorb || def.type === 'peel');
     const drawLayer = (name, comp, alpha) => {
-      let a = alpha || 1;
-      if (fading && def.layer === name && vanish) a *= 1 - fading;
-      if (fading && name === 'burn' && def.absorb) a *= 1 - fading;
-      g.globalAlpha = a; if (comp) g.globalCompositeOperation = comp;
-      g.drawImage(layers[name], 0, 0);
-      if (fading && def.layer === name && fillCanvas) { g.globalAlpha = (alpha || 1) * fading; g.drawImage(fillCanvas, 0, 0); }
+      const a = alpha || 1;
+      const la = fading && ((def.layer === name && vanish) || (name === 'burn' && def.absorb)) ? 1 - fading : 1;
+      const fin = fading && def.layer === name && fillCanvas ? fading : 0;
+      if (comp) g.globalCompositeOperation = comp;
+      if (HAIR_L[name]) { g.globalAlpha = a; g.drawImage(maskedHair(name, la, fin), 0, 0); }
+      else {
+        g.globalAlpha = a * la; g.drawImage(layers[name], 0, 0);
+        if (fin) { g.globalAlpha = a * fin; g.drawImage(fillCanvas, 0, 0); }
+      }
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     };
-    drawLayer('burn'); drawLayer('dirt'); drawLayer('mask'); drawLayer('glow', 'screen', 0.85); drawLayer('foam');
+    drawLayer('burn'); drawLayer('dirt'); drawLayer('found', null, LA.found); drawLayer('lidL', null, LA.lidL); drawLayer('cheekL', null, LA.cheekL); drawLayer('lipstick'); drawLayer('mask'); drawLayer('glow', 'screen', 0.85); drawLayer('foam');
+    const capFirst = art.ch.band === 'none'; // salon: the hair cap gets wet / foamy too
+    if (capFirst) g.drawImage(art.top, 0, 0);
+    if (hairOn && !upDo) { drawLayer('hairWet', null, LA.hairWet); drawLayer('tangle'); drawLayer('hairFoam'); drawLayer('shine', 'screen', LA.shine); }
     if (G.phase === 'play' && st && MECH[def.type] && (st.phase !== 'done' || def.type === 'place')) MECH[def.type].render(g);
+    SA.Face.drawOutfit(g, dressed, art);
     if (st && st.blink && st.phase === 'play') {
       const a = 0.35 + 0.35 * Math.sin(st.t * 9);
       g.strokeStyle = 'rgba(255,255,255,' + a + ')'; g.lineWidth = 4;
       st.blink.forEach(i => { g.beginPath(); g.arc((i % GW + 0.5) * CS, (Math.floor(i / GW) + 0.5) * CS, 12, 0, 6.28); g.stroke(); });
     }
-    g.drawImage(art.top, 0, 0);
+    if (!capFirst) g.drawImage(art.top, 0, 0);
+    SA.Face.drawHairdo(g, dressed, art);
     g.restore();
 
     if (G.phase === 'play' && st && st.phase === 'play' && !ptr.down && ((st.first && !st.touched) || st.idle >= C.step.blinkIdle)) drawHint(g);
     if (G.phase === 'play' && def && def.tool) {
-      const col = def.tool === 'brush' ? (def.color || L.mask || '#8fc79a') : (stepId === 'toner' ? '#ffe3ec' : null);
+      const col = def.tool === 'brush' ? (def.color || L.mask || '#8fc79a') : (def.tool === 'mbrush' || def.tool === 'lipstick') ? paintColor()[0] : (stepId === 'toner' ? '#ffe3ec' : null);
       SA.FX.drawTool(g, def.tool, tool.x, tool.y, rect.s, ptr.down || (st && st.grab), col);
     }
     SA.FX.render(g);
     if (bubble) drawBubble(g);
   };
+
+  // hair layers are clipped to the hair silhouette at draw time
+  function maskedHair(name, la, fin) {
+    const s = scratch(), sg = ctxOf(s);
+    sg.globalCompositeOperation = 'source-over'; sg.clearRect(0, 0, W, H);
+    sg.globalAlpha = la; sg.drawImage(layers[name], 0, 0);
+    if (fin) { sg.globalAlpha = fin; sg.drawImage(fillCanvas, 0, 0); }
+    sg.globalAlpha = 1; sg.globalCompositeOperation = 'destination-in'; sg.drawImage(art.hairMask, 0, 0);
+    sg.globalCompositeOperation = 'source-over';
+    return s;
+  }
 
   function drawHint(g) {
     let tx = 300, ty = 470;
@@ -819,6 +928,7 @@ SA.Game = (function () {
         }
       }
       if (M) { if (M.move) M.move(nx, ny); }
+      else if (def.dir === 'down' && dy <= Math.abs(dx) * 0.4) { /* the comb only works top-down */ }
       else {
         const step = Math.max(2, def.radius * 0.3), n = Math.ceil(d / step);
         for (let k = 1; k <= n; k++) brushStamp(ptr.tx + dx * k / n, ptr.ty + dy * k / n, d / n);
@@ -832,6 +942,7 @@ SA.Game = (function () {
     if (Math.random() > 0.25 + ptr.speed) return;
     const j = () => (Math.random() - 0.5) * 100 * rect.s;
     if (def.type === 'lather') SA.FX.spawn('bubble', tool.x + j(), tool.y, (Math.random() - 0.5) * 30, -40 - Math.random() * 40, 1 + Math.random(), 3 + Math.random() * 6);
+    else if (def.sound === 'dryer') SA.FX.spawn('sparkle', tool.x + j(), tool.y + 30 * rect.s, j(), 60, 0.5, 3 + Math.random() * 3, '#fff1d0');
     else if (def.sound === 'water') SA.FX.spawn('drop', tool.x + j(), tool.y + 20 * rect.s, (Math.random() - 0.5) * 60, 40, 0.8, 4 + Math.random() * 3, 'rgba(140,190,240,0.85)');
     else if (def.layer === 'dirt' && L.dirt.type === 'glitter') for (let k = 0; k < 2; k++) SA.FX.spawn('sparkle', tool.x + j(), tool.y + j(), j(), -60, 0.7, 4 + Math.random() * 4, GLITTER[Math.floor(Math.random() * GLITTER.length)]);
     else if (def.layer === 'dirt' && L.dirt.type === 'sand') SA.FX.spawn('drop', tool.x + j(), tool.y + 10, j(), 20, 0.6, 2.2, 'rgba(214,178,118,0.95)');
