@@ -1,0 +1,408 @@
+// DOM UI layer: menu, HUD, style shop, finale, modals. Canvas handles the face/gameplay.
+window.SA = window.SA || {};
+
+SA.UI = (function () {
+  const C = SA.CONFIG, $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const U = { screen: 'loading' };
+
+  // ---------- icons (SVG masks, no external files) ----------
+  const ICONS = {
+    coin: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6.5" fill="#000" fill-opacity=".25"/>',
+    star: '<path d="M12 1.8l3.1 6.4 7 .9-5.1 4.9 1.3 7-6.3-3.4-6.3 3.4 1.3-7L1.9 9.1l7-.9z"/>',
+    play: '<path d="M6 3.5v17l14-8.5z"/>',
+    pause: '<rect x="5" y="3" width="5" height="18" rx="2"/><rect x="14" y="3" width="5" height="18" rx="2"/>',
+    back: '<path d="M10 4L2 12l8 8v-5h12V9H10z"/>',
+    next: '<path d="M14 4l8 8-8 8v-5H2V9h12z"/>',
+    prev: '<path d="M10 4L2 12l8 8v-5h12V9H10z"/>',
+    soundOn: '<path d="M3 9h4l6-5v16l-6-5H3z"/><path d="M16 8a5 5 0 010 8M18.5 5a9 9 0 010 14" stroke="#000" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
+    soundOff: '<path d="M3 9h4l6-5v16l-6-5H3z"/><path d="M16 9l6 6M22 9l-6 6" stroke="#000" stroke-width="2.4" stroke-linecap="round"/>',
+    gear: '<path d="M10 1h4l.6 3.2 2.3 1 2.7-1.9 2.8 2.8-1.9 2.7 1 2.3L23 10v4l-3.2.6-1 2.3 1.9 2.7-2.8 2.8-2.7-1.9-2.3 1L14 23h-4l-.6-3.2-2.3-1-2.7 1.9-2.8-2.8 1.9-2.7-1-2.3L1 14v-4l3.2-.6 1-2.3-1.9-2.7 2.8-2.8 2.7 1.9 2.3-1z"/><circle cx="12" cy="12" r="3.5" fill="#000" fill-opacity="1"/>',
+    help: '<path d="M9 8a3 3 0 116 .5c-.5 1.6-3 2.2-3 4.5" stroke="#000" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="12" cy="19" r="2"/>',
+    lock: '<rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 019 0v3" stroke="#000" stroke-width="2.6" fill="none"/>',
+    chest: '<path d="M2 10a6 6 0 016-6h8a6 6 0 016 6v1H2z"/><rect x="2" y="12" width="20" height="9" rx="2"/><rect x="10" y="9.5" width="4" height="5" rx="1" fill="#000" fill-opacity=".35"/>',
+    bow: '<path d="M12 11L3 5v13zM12 11l9-6v13z"/><circle cx="12" cy="11" r="3"/><path d="M11 13l-3 9h3l1-5 1 5h3l-3-9z"/>',
+    skip: '<path d="M3 4l9 8-9 8zM12 4l9 8-9 8z"/>',
+    heart: '<path d="M12 21s-8.5-5.3-8.5-11.2A4.8 4.8 0 0112 7a4.8 4.8 0 018.5 2.8C20.5 15.7 12 21 12 21z"/>',
+    check: '<path d="M4 12l5 5L20 6" stroke="#000" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  };
+  function svgUrl(body) {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#000">' + body + '</svg>';
+    return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+  }
+  function installIcons() {
+    let css = '';
+    for (const k in ICONS) css += '.' + k + '-ico{--m:' + svgUrl(ICONS[k]) + '}';
+    css += ':root{--arrow:' + svgUrl(ICONS.next) + '}';
+    const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+  }
+  const ico = (name, cls) => '<span class="' + name + '-ico' + (cls ? ' ' + cls : '') + '"></span>';
+
+  function setBtnIcons() {
+    const map = { pause: 'pause', back: 'back', settings: 'gear', help: 'help', prevset: 'prev', nextset: 'next' };
+    $$('.ibtn').forEach(b => { const a = b.dataset.act; if (map[a]) b.innerHTML = ico(map[a]); });
+    refreshSoundIcons();
+    $$('.coins').forEach(p => { p.querySelector('.coin-ico').className = 'coin-ico'; });
+    $$('.chest-ico').forEach(e => e.className = 'chest-ico');
+    $$('.star-ico').forEach(e => e.className = 'star-ico');
+    $('.bow-ico').className = 'bow-ico'; $('.skip-ico').className = 'skip-ico';
+    $('.play-ico').className = 'play-ico';
+  }
+  function refreshSoundIcons() {
+    const on = SA.State.data.settings.sound;
+    $$('.ibtn[data-act=sound]').forEach(b => b.innerHTML = ico(on ? 'soundOn' : 'soundOff'));
+  }
+
+  // ---------- generic ----------
+  function show(id) {
+    ['loading', 'menu', 'hud'].forEach(s => $('#' + s).classList.toggle('hidden', s !== id));
+    U.screen = id;
+  }
+  let toastT = 0;
+  U.toast = function (msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1600);
+  };
+  U.applyTexts = function () {
+    $$('[data-t]').forEach(e => { e.textContent = SA.t(e.dataset.t); });
+    document.documentElement.lang = SA.lang;
+  };
+  U.refreshCoins = function () {
+    $$('.coin-val').forEach(e => e.textContent = SA.State.data.coins);
+    $$('.star-val').forEach(e => e.textContent = SA.State.totalStars() + '/' + SA.State.maxStars());
+  };
+  function pulseCoins() { $$('.pill.coins').forEach(p => { p.classList.remove('pulse'); void p.offsetWidth; p.classList.add('pulse'); }); }
+  U.isModalOpen = () => !$('#modal').classList.contains('hidden') || !$('#style').classList.contains('hidden') || !$('#finale').classList.contains('hidden');
+
+  // ---------- modal ----------
+  let modalPrimary = null, modalOnClose = null;
+  U.modal = function (title, body, buttons, onClose) {
+    $('.modal-title').textContent = title;
+    const b = $('.modal-body'); b.innerHTML = ''; if (typeof body === 'string') b.textContent = body; else if (body) b.appendChild(body);
+    const bw = $('.modal-btns'); bw.innerHTML = ''; modalPrimary = null;
+    buttons.forEach(bt => {
+      const el = document.createElement('button'); el.className = 'btn' + (bt.primary ? ' primary' : '') + (bt.buy ? ' buy' : '');
+      el.innerHTML = bt.html || ('<b>' + bt.label + '</b>');
+      el.onclick = () => { SA.Audio.click(); if (bt.keep) { bt.onClick && bt.onClick(el); return; } U.closeModal(); bt.onClick && bt.onClick(); };
+      if (bt.primary) modalPrimary = el;
+      bw.appendChild(el);
+    });
+    modalOnClose = onClose || null;
+    $('#modal').classList.remove('hidden');
+    syncFreeze();
+  };
+  U.closeModal = function () {
+    $('#modal').classList.add('hidden');
+    const cb = modalOnClose; modalOnClose = null; syncFreeze(); if (cb) cb();
+  };
+  U.confirmPrimary = function () { if (!$('#modal').classList.contains('hidden') && modalPrimary) modalPrimary.click(); };
+  function syncFreeze() {
+    const styleStep = SA.Game.inStyleStep();
+    SA.Game.frozen = !$('#modal').classList.contains('hidden') || (!$('#style').classList.contains('hidden') && !styleStep);
+    if (SA.Game.frozen) SA.Game.cancelInput();
+  }
+
+  // ---------- menu ----------
+  U.showMenu = function () {
+    SA.Game.stop();
+    show('menu');
+    buildCards();
+    U.refreshCoins();
+  };
+
+  function buildCards() {
+    const wrap = $('#cards'); wrap.innerHTML = '';
+    const next = SA.State.nextPlayable();
+    const rots = [-3, 2, -2, 3, -1, 2];
+    C.levels.forEach((L, i) => {
+      const rec = SA.State.level(L.id);
+      const el = document.createElement('button');
+      el.className = 'card' + (rec.unlocked ? '' : ' locked') + (L.id === next ? ' next' : '');
+      el.style.setProperty('--d', (-i * 0.45) + 's');
+      let stars = ''; for (let k = 0; k < 3; k++) stars += ico('star', k < rec.stars ? 'on' : '');
+      el.innerHTML = '<div class="art"></div><div class="cname">' + SA.tClient(L.client)[0] + '</div><div class="row">' + stars + '</div><span class="num">' + L.id + '</span>';
+      const art = el.querySelector('.art');
+      art.appendChild(SA.Game.thumbFor(L.id, rec.stars ? SA.State.data.look : null));
+      if (!rec.unlocked) {
+        const lk = document.createElement('div'); lk.className = 'lock';
+        lk.innerHTML = ico('lock') + '<span class="price">' + ico('coin') + L.cost + '</span>';
+        art.appendChild(lk);
+      }
+      el.onclick = () => onCard(L, el);
+      wrap.appendChild(el);
+    });
+    const b = document.createElement('button');
+    b.className = 'card bonus locked'; b.style.setProperty('--r', '2deg');
+    b.innerHTML = '<div class="art">' + ico('lock') + '<span>' + SA.t('bonus') + '</span></div><div class="cname">' + SA.t('soon') + '</div><div class="row">' + ico('star') + ico('star') + ico('star') + '</div>';
+    b.querySelector('.lock-ico').style.cssText = 'width:2rem;height:2rem;color:#b48ce0';
+    b.onclick = () => { SA.Audio.deny(); U.toast(SA.t('soon')); };
+    wrap.appendChild(b);
+  }
+
+  function onCard(L, el) {
+    SA.Audio.unlock();
+    const rec = SA.State.level(L.id);
+    if (rec.unlocked) { SA.Audio.click(); U.startLevel(L.id); return; }
+    tryUnlock(L, el);
+  }
+
+  function tryUnlock(L, el, onDone) {
+    const coins = SA.State.data.coins;
+    if (coins < L.cost) {
+      SA.Audio.deny();
+      if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+      U.toast(SA.t('needCoins', { n: L.cost - coins }));
+      return false;
+    }
+    SA.Audio.click();
+    U.modal(SA.t('unlockTitle', { n: L.id }), null, [
+      { label: SA.t('cancel') },
+      { html: ico('coin') + '<b>' + L.cost + ' · ' + SA.t('unlock') + '</b>', primary: true, onClick: () => {
+        if (!SA.State.spend(L.cost)) return;
+        SA.State.level(L.id).unlocked = true; SA.State.save(true); SA.Audio.coin();
+        if (onDone) onDone(); else U.startLevel(L.id);
+      } },
+    ]);
+    return true;
+  }
+
+  U.startLevel = function (id) {
+    $('#finale').classList.add('hidden');
+    show('hud');
+    $('.lvl-lbl').textContent = SA.t('level') + ' ' + id;
+    $('.stylebtn').classList.toggle('hidden', !SA.State.anyLevelDone());
+    U.refreshCoins();
+    SA.Game.start(id);
+  };
+
+  // ---------- HUD ----------
+  U.setStep = function (stepId, idx, count, stepStars) {
+    const [title, hint] = SA.tStep(stepId);
+    const t = $('.step-title'); t.textContent = title; t.classList.remove('enter'); void t.offsetWidth; t.classList.add('enter');
+    $('.step-hint').textContent = hint;
+    renderDots(stepStars, idx);
+  };
+  function renderDots(stepStars, cur) {
+    const L = C.levels.find(l => l.id === SA.Game.levelId());
+    const play = L.steps.filter(s => s !== 'style').length;
+    let h = '';
+    for (let k = 0; k < play; k++) h += ico('star', k < stepStars.length ? (stepStars[k] >= 2 ? 'on' : 'on') : (k === cur ? 'cur' : ''));
+    $('.step-dots').innerHTML = h;
+  }
+  U.setProgress = function (p) {
+    const v = Math.min(100, Math.floor(p * 100));
+    $('#progfill').style.width = v + '%'; $('#progtxt').textContent = v + '%';
+  };
+  U.setCalm = function (v) {
+    const p = $('.pill.calm');
+    if (v == null) { p.classList.add('hidden'); return; }
+    if (p.classList.contains('hidden')) {
+      p.classList.remove('hidden');
+      if (!SA.State.data.seenSteps._gentle) { SA.State.data.seenSteps._gentle = true; setTimeout(() => U.toast(SA.t('gentleTip')), 4500); }
+    }
+    const pct = Math.round(v * 100);
+    p.querySelector('.calm-val').textContent = pct + '%';
+    p.classList.toggle('low', v < C.step.calmFor3);
+  };
+  U.showSkip = function (on) { $('.skipbtn').classList.toggle('hidden', !on); };
+  U.stepDone = function (stars, coins, stepStars) {
+    renderDots(stepStars, stepStars.length);
+    SA.Audio.star();
+    const f = document.createElement('div'); f.className = 'float';
+    f.textContent = '★'.repeat(stars) + (coins ? '  +' + coins : '');
+    $('#floater').appendChild(f); setTimeout(() => f.remove(), 1200);
+    if (coins) { pulseCoins(); setTimeout(() => SA.Audio.coin(), 250); }
+  };
+
+  // ---------- style shop ----------
+  let styleCat = 'lips', styleSel = null, styleFromStep = false;
+  U.openStyle = function (open, fromHud) {
+    const el = $('#style');
+    if (!open) { el.classList.add('hidden'); syncFreeze(); return; }
+    styleFromStep = !fromHud;
+    styleSel = null;
+    el.classList.remove('hidden');
+    U.preview = Object.assign({}, SA.State.data.look);
+    buildTabs(); buildItems(); drawPreview();
+    syncFreeze();
+  };
+  function buildTabs() {
+    const w = $('.tabs'); w.innerHTML = '';
+    C.styleCats.forEach(c => {
+      const b = document.createElement('button'); b.className = 'tab' + (c === styleCat ? ' on' : '');
+      b.textContent = SA.t('cat_' + c);
+      b.onclick = () => { SA.Audio.click(); styleCat = c; styleSel = null; buildTabs(); buildItems(); };
+      w.appendChild(b);
+    });
+  }
+  function swatch(it) {
+    if (!it.value) return '<span class="sw" style="background:#f3eef8">∅</span>';
+    if (it.cat === 'sticker') return '<span class="sw" style="background:#fff3f8">' + ({ hearts: '♥', stars: '★', freckles: '⋰' }[it.value]) + '</span>';
+    return '<span class="sw" style="background:' + it.value + '"></span>';
+  }
+  function buildItems() {
+    const w = $('.items'); w.innerHTML = '';
+    const owned = SA.State.data.owned;
+    C.style.filter(s => s.cat === styleCat).forEach(it => {
+      const b = document.createElement('button');
+      const has = owned.includes(it.id);
+      b.className = 'item' + (U.preview[it.cat] === it.id ? ' sel' : '');
+      b.innerHTML = swatch(it) + (has ? (SA.State.data.look[it.cat] === it.id ? ico('check') : '') : '<span class="price">' + ico('coin') + it.cost + '</span>');
+      const chk = b.querySelector('.check-ico'); if (chk) chk.style.cssText = 'width:1rem;height:1rem;color:#4fae35;position:absolute;top:4px;right:4px';
+      b.onclick = () => {
+        SA.Audio.click();
+        U.preview[it.cat] = it.id;
+        if (has) { SA.State.data.look[it.cat] = it.id; SA.State.save(); styleSel = null; }
+        else styleSel = it;
+        SA.Game.setPreviewLook(U.preview);
+        buildItems(); drawPreview(); updateBuy();
+      };
+      w.appendChild(b);
+    });
+    updateBuy();
+  }
+  function updateBuy() {
+    const b = $('#style [data-act=buy]');
+    if (!styleSel) { b.classList.add('hidden'); return; }
+    b.classList.remove('hidden');
+    b.innerHTML = ico('coin') + '<b>' + styleSel.cost + ' · ' + SA.t('buy') + '</b>';
+    b.disabled = SA.State.data.coins < styleSel.cost;
+  }
+  function buyStyle() {
+    if (!styleSel) return;
+    if (!SA.State.spend(styleSel.cost)) { SA.Audio.deny(); U.toast(SA.t('needCoins', { n: styleSel.cost - SA.State.data.coins })); return; }
+    SA.State.data.owned.push(styleSel.id);
+    SA.State.data.look[styleSel.cat] = styleSel.id;
+    SA.State.save(true); SA.Audio.coin();
+    styleSel = null; buildItems(); drawPreview();
+  }
+  function drawPreview() {
+    const cv = $('#stylePreview'), g = cv.getContext('2d');
+    g.clearRect(0, 0, cv.width, cv.height);
+    // Preview shows only equipped/previewed look on the clean face
+    const t = SA.Game.thumbFor(SA.Game.levelId(), U.preview);
+    g.drawImage(t, 0, 0, cv.width, cv.width * t.height / t.width);
+  }
+  function closeStyle() {
+    // drop un-bought previews
+    SA.Game.setPreviewLook(null);
+    if (SA.Game.inStyleStep()) SA.Game.styleDone();
+    else U.openStyle(false);
+  }
+
+  // ---------- finale ----------
+  let finData = null;
+  U.showFinale = function (d) {
+    finData = d;
+    $('#baBefore').innerHTML = ''; $('#baBefore').appendChild(d.before);
+    $('#baAfter').innerHTML = ''; $('#baAfter').appendChild(d.after);
+    let s = ''; for (let k = 0; k < 3; k++) s += ico('star', k < d.stars ? 'on' : '');
+    $('.big-stars').innerHTML = s;
+    $('#finCoins').textContent = '+' + d.coins;
+    $('[data-act=next]').classList.toggle('hidden', !C.levels.find(l => l.id === d.levelId + 1));
+    U.refreshCoins();
+    setTimeout(() => { $('#finale').classList.remove('hidden'); }, 900);
+  };
+  function finaleNext() {
+    const L = C.levels.find(l => l.id === finData.levelId + 1);
+    if (!L) { U.showMenu(); return; }
+    if (SA.State.level(L.id).unlocked) { U.startLevel(L.id); return; }
+    $('#finale').classList.add('hidden');
+    if (!tryUnlock(L, null, () => U.startLevel(L.id))) U.showMenu();
+  }
+
+  // ---------- pause & settings ----------
+  U.openPause = function () {
+    if (U.screen !== 'hud' || U.isModalOpen()) return;
+    SA.Audio.click();
+    U.modal(SA.t('paused'), null, [
+      { label: SA.t('menu'), onClick: () => U.showMenu() },
+      { label: SA.t('restart'), onClick: () => SA.Game.restart() },
+      { label: SA.t('resume'), primary: true },
+    ]);
+  };
+  U.openSettings = function () {
+    const S = SA.State.data.settings, body = document.createElement('div');
+    const row = (label, get, toggle) => {
+      const r = document.createElement('div'); r.className = 'setrow';
+      const l = document.createElement('span'); l.textContent = label;
+      const b = document.createElement('button'); b.className = 'toggle';
+      const paint = () => { const v = get(); b.classList.toggle('on', v === true); b.textContent = typeof v === 'string' ? v : SA.t(v ? 'on' : 'off'); };
+      b.onclick = () => { SA.Audio.click(); toggle(); paint(); };
+      paint(); r.append(l, b); body.appendChild(r);
+    };
+    row(SA.t('sound'), () => S.sound, () => U.toggleSound());
+    row(SA.t('music'), () => S.music, () => { S.music = !S.music; SA.Audio.setMusic(S.music); SA.State.save(); });
+    row(SA.t('toolOffset'), () => S.offset, () => { S.offset = !S.offset; SA.State.save(); });
+    row(SA.t('language'), () => SA.lang.toUpperCase(), () => {
+      const langs = Object.keys(SA.I18N); SA.lang = langs[(langs.indexOf(SA.lang) + 1) % langs.length];
+      S.lang = SA.lang; SA.State.save(); U.applyTexts(); if (U.screen === 'menu') buildCards();
+      $('.modal-title').textContent = SA.t('settings');
+    });
+    U.modal(SA.t('settings'), body, [{ label: SA.t('close'), primary: true }]);
+  };
+  U.toggleSound = function () {
+    const S = SA.State.data.settings; S.sound = !S.sound; SA.Audio.setSound(S.sound); SA.State.save(); refreshSoundIcons();
+  };
+
+  // ---------- chest ----------
+  U.tickChest = function (dt) {
+    const show = SA.State.anyLevelDone();
+    $$('.chest').forEach(c => c.classList.toggle('hidden', !show));
+    if (!show) return;
+    const d = SA.State.data;
+    if (d.chest > 0) d.chest = Math.max(0, d.chest - dt);
+    const ready = d.chest <= 0;
+    const s = Math.ceil(d.chest), lbl = ready ? SA.t('claim') : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    $$('.chest').forEach(c => { c.classList.toggle('ready', ready); c.querySelector('.chest-lbl').textContent = lbl; });
+  };
+  function claimChest() {
+    const d = SA.State.data, E = C.economy;
+    if (d.chest > 0) { SA.Audio.deny(); return; }
+    const n = E.chestReward[0] + Math.floor(Math.random() * (E.chestReward[1] - E.chestReward[0] + 1));
+    d.chest = E.chestInterval;
+    SA.State.addCoins(n); SA.State.save(true);
+    SA.Audio.levelDone(); pulseCoins();
+    U.modal(SA.t('chestTitle'), SA.t('chestText', { n }), [{ label: SA.t('ok'), primary: true }]);
+  }
+
+  // ---------- wiring ----------
+  U.init = function () {
+    installIcons(); setBtnIcons(); U.applyTexts();
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      SA.Audio.unlock();
+      const a = b.dataset.act;
+      switch (a) {
+        case 'play': SA.Audio.click(); U.startLevel(SA.State.nextPlayable()); break;
+        case 'sound': U.toggleSound(); SA.Audio.click(); break;
+        case 'settings': SA.Audio.click(); U.openSettings(); break;
+        case 'pause': U.openPause(); break;
+        case 'back': SA.Audio.click(); U.showMenu(); break;
+        case 'help': SA.Audio.click(); U.toast($('.step-hint').textContent); break;
+        case 'skip': SA.Audio.click(); askSkip(); break;
+        case 'style': SA.Audio.click(); U.openStyle(true, true); break;
+        case 'styleDone': SA.Audio.click(); closeStyle(); break;
+        case 'buy': buyStyle(); break;
+        case 'chest': claimChest(); break;
+        case 'next': SA.Audio.click(); finaleNext(); break;
+        case 'replay': SA.Audio.click(); U.startLevel(finData.levelId); break;
+        case 'menu': SA.Audio.click(); $('#finale').classList.add('hidden'); U.showMenu(); break;
+      }
+    });
+  };
+  function askSkip() {
+    if (!SA.Game.canSkip()) return;
+    const cost = C.step.skipCost;
+    U.modal(SA.t('skipTitle'), SA.t('skipText', { n: cost }), [
+      { label: SA.t('cancel') },
+      { html: ico('coin') + '<b>' + cost + '</b>', primary: true, onClick: () => {
+        if (!SA.State.spend(cost)) { SA.Audio.deny(); U.toast(SA.t('needCoins', { n: cost - SA.State.data.coins })); return; }
+        SA.Game.skip();
+      } },
+    ]);
+  }
+
+  U.setLoad = function (p) { $('#loadfill').style.width = Math.round(p * 100) + '%'; };
+  U.show = show;
+  return U;
+})();

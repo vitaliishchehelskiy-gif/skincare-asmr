@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Skincare ASMR</title>
+  <!-- YouTube Playables SDK: must load before game code. Game works without it (dev fallback). -->
+  <script src="https://www.youtube.com/game_api/v1"></script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="cv"></canvas>
+
+  <div id="ui">
+    <!-- Loading -->
+    <section id="loading" class="screen">
+      <div class="logo"><div class="logo-a">SKINCARE</div><div class="logo-b">ASMR</div></div>
+      <div class="loadbar"><i id="loadfill"></i></div>
+    </section>
+
+    <!-- Main menu -->
+    <section id="menu" class="screen hidden">
+      <button class="ibtn tl" data-act="sound" aria-label="sound"></button>
+      <button class="ibtn tr" data-act="settings" aria-label="settings"></button>
+      <button class="chest menu-chest hidden" data-act="chest"><span class="chest-ico"></span><b class="chest-lbl"></b></button>
+      <div class="menu-head">
+        <div class="logo"><div class="logo-a">SKINCARE</div><div class="logo-b">ASMR</div></div>
+        <div class="pill coins"><span class="coin-ico"></span><b class="coin-val">0</b></div>
+      </div>
+      <div id="cards"></div>
+      <div class="menu-foot">
+        <div class="setlbl">1 – 5</div>
+        <div class="playrow">
+          <button class="ibtn small" data-act="prevset" disabled aria-label="previous"></button>
+          <button class="playbtn" data-act="play"><span class="play-ico"></span><b data-t="play">Play</b></button>
+          <button class="ibtn small" data-act="nextset" disabled aria-label="next"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- In-game HUD -->
+    <section id="hud" class="screen hidden">
+      <button class="ibtn tl" data-act="pause" aria-label="pause"></button>
+      <button class="chest hud-chest hidden" data-act="chest"><span class="chest-ico"></span><b class="chest-lbl"></b></button>
+      <button class="ibtn bl" data-act="back" aria-label="back"></button>
+      <div class="tr-col">
+        <button class="ibtn" data-act="help" aria-label="help"></button>
+        <div class="lvl-lbl"></div>
+      </div>
+      <div class="side-r">
+        <button class="stylebtn hidden" data-act="style"><span class="bow-ico"></span><b data-t="style">Style</b></button>
+        <button class="skipbtn hidden" data-act="skip"><span class="skip-ico"></span><b data-t="skip">Skip</b></button>
+      </div>
+      <button class="ibtn br" data-act="sound" aria-label="sound"></button>
+      <div class="hud-top">
+        <div class="pills">
+          <div class="pill stars"><span class="star-ico"></span><b class="star-val">0/15</b></div>
+          <div class="pill calm hidden"><span class="heart-ico"></span><b class="calm-val">100%</b></div>
+          <div class="pill coins"><span class="coin-ico"></span><b class="coin-val">0</b></div>
+        </div>
+        <div class="progress"><i id="progfill"></i><b id="progtxt">0%</b></div>
+      </div>
+      <div class="hud-bottom">
+        <div class="step-title"></div>
+        <div class="step-hint"></div>
+        <div class="step-dots"></div>
+      </div>
+      <div id="floater"></div>
+    </section>
+
+    <!-- Style shop -->
+    <section id="style" class="sheet hidden">
+      <div class="sheet-panel">
+        <div class="sheet-head">
+          <canvas id="stylePreview" width="150" height="180"></canvas>
+          <div>
+            <div class="sheet-title" data-t="styleTitle">Pick your style</div>
+            <div class="tabs"></div>
+          </div>
+        </div>
+        <div class="items"></div>
+        <div class="sheet-foot">
+          <button class="btn buy hidden" data-act="buy"></button>
+          <button class="btn primary" data-act="styleDone"><b data-t="done">Done</b></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Level finale -->
+    <section id="finale" class="sheet hidden">
+      <div class="sheet-panel finale-panel">
+        <div class="finale-title" data-t="glowUp">Glow up!</div>
+        <div class="ba">
+          <figure><div class="ba-img" id="baBefore"></div><figcaption data-t="before">Before</figcaption></figure>
+          <div class="ba-arrow"></div>
+          <figure><div class="ba-img" id="baAfter"></div><figcaption data-t="after">After</figcaption></figure>
+        </div>
+        <div class="big-stars"></div>
+        <div class="finale-coins"><span class="coin-ico"></span><b id="finCoins">+0</b></div>
+        <div class="finale-btns">
+          <button class="btn" data-act="replay"><b data-t="replay">Replay</b></button>
+          <button class="btn" data-act="menu"><b data-t="menu">Menu</b></button>
+          <button class="btn primary" data-act="next"><b data-t="next">Next</b></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Generic modal -->
+    <section id="modal" class="sheet hidden">
+      <div class="sheet-panel modal-panel">
+        <div class="modal-title"></div>
+        <div class="modal-body"></div>
+        <div class="modal-btns"></div>
+      </div>
+    </section>
+
+    <div id="toast"></div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/sdk.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/face.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

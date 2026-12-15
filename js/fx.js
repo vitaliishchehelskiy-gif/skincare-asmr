@@ -1,0 +1,210 @@
+// Particles (pooled, no allocations in the loop), tools and backgrounds.
+window.SA = window.SA || {};
+
+SA.FX = (function () {
+  const N = 400, pool = [];
+  for (let i = 0; i < N; i++) pool.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, size: 1, type: 0, color: '#fff', rot: 0, vr: 0 });
+  const T = { bubble: 0, drop: 1, sparkle: 2, confetti: 3 };
+  const CONF = ['#ff8fb1', '#b99be6', '#ffd34d', '#8fd3c7', '#ffffff', '#ff9e7a'];
+
+  function spawn(type, x, y, vx, vy, life, size, color) {
+    for (let i = 0; i < N; i++) {
+      const p = pool[i];
+      if (p.on) continue;
+      p.on = true; p.type = T[type]; p.x = x; p.y = y; p.vx = vx; p.vy = vy;
+      p.life = 0; p.max = life; p.size = size; p.color = color || '#fff';
+      p.rot = Math.random() * 6.28; p.vr = (Math.random() - 0.5) * 8;
+      return p;
+    }
+    return null;
+  }
+
+  function burst(x, y, n, spread) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28, s = 40 + Math.random() * spread;
+      spawn('sparkle', x, y, Math.cos(a) * s, Math.sin(a) * s, 0.6 + Math.random() * 0.5, 4 + Math.random() * 6, Math.random() < 0.5 ? '#fff6c8' : '#ffffff');
+    }
+  }
+
+  function confetti(w, n) {
+    for (let i = 0; i < n; i++) {
+      spawn('confetti', Math.random() * w, -20 - Math.random() * 200, (Math.random() - 0.5) * 80, 120 + Math.random() * 160, 3 + Math.random() * 1.5, 6 + Math.random() * 6, CONF[i % CONF.length]);
+    }
+  }
+
+  function update(dt) {
+    for (let i = 0; i < N; i++) {
+      const p = pool[i]; if (!p.on) continue;
+      p.life += dt; if (p.life >= p.max) { p.on = false; continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+      if (p.type === T.drop) p.vy += 900 * dt;
+      else if (p.type === T.bubble) { p.vy -= 20 * dt; p.vx *= 0.98; }
+      else if (p.type === T.sparkle) { p.vx *= 0.92; p.vy *= 0.92; }
+      else if (p.type === T.confetti) p.vx += Math.sin(p.life * 4 + p.rot) * 30 * dt;
+    }
+  }
+
+  function render(g) {
+    for (let i = 0; i < N; i++) {
+      const p = pool[i]; if (!p.on) continue;
+      const k = 1 - p.life / p.max;
+      g.globalAlpha = Math.min(1, k * 1.6);
+      if (p.type === T.bubble) {
+        g.strokeStyle = 'rgba(150,190,230,0.9)'; g.fillStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 1.5;
+        g.beginPath(); g.arc(p.x, p.y, p.size, 0, 6.28); g.fill(); g.stroke();
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(p.x - p.size * 0.35, p.y - p.size * 0.35, p.size * 0.25, 0, 6.28); g.fill();
+      } else if (p.type === T.drop) {
+        g.fillStyle = p.color; g.beginPath();
+        g.moveTo(p.x, p.y - p.size * 1.6); g.quadraticCurveTo(p.x + p.size, p.y, p.x, p.y + p.size); g.quadraticCurveTo(p.x - p.size, p.y, p.x, p.y - p.size * 1.6); g.fill();
+      } else if (p.type === T.sparkle) {
+        const s = p.size * (0.6 + 0.4 * Math.sin(p.life * 20));
+        g.fillStyle = p.color; g.beginPath();
+        g.moveTo(p.x, p.y - s); g.quadraticCurveTo(p.x, p.y, p.x + s, p.y); g.quadraticCurveTo(p.x, p.y, p.x, p.y + s);
+        g.quadraticCurveTo(p.x, p.y, p.x - s, p.y); g.quadraticCurveTo(p.x, p.y, p.x, p.y - s); g.fill();
+      } else {
+        g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.fillStyle = p.color;
+        g.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2); g.restore();
+      }
+    }
+    g.globalAlpha = 1;
+  }
+
+  function clear() { for (let i = 0; i < N; i++) pool[i].on = false; }
+
+  // ---------- tools (drawn in screen space, contact point at 0,0, s = scale) ----------
+  function drawTool(g, name, x, y, s, active, color) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.shadowColor = 'rgba(80,40,80,0.25)'; g.shadowBlur = 18; g.shadowOffsetY = 8;
+    if (name === 'pad') {
+      g.rotate(active ? 0.15 : 0);
+      g.fillStyle = color || '#ffffff'; g.beginPath(); g.arc(0, 0, 54, 0, 6.28); g.fill();
+      g.shadowColor = 'transparent';
+      g.strokeStyle = 'rgba(190,190,210,0.7)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 50, 0, 6.28); g.stroke();
+      g.strokeStyle = 'rgba(200,200,220,0.5)'; g.lineWidth = 1.5;
+      for (let i = 0; i < 26; i++) { const a = i * 0.9, r = 10 + (i * 7) % 36; g.beginPath(); g.arc(Math.cos(a) * r, Math.sin(a) * r, 5, a, a + 2); g.stroke(); }
+    } else if (name === 'bottle' || name === 'scrub') {
+      const body = name === 'bottle' ? '#8db8f0' : '#f2b5c9';
+      g.rotate(-0.25);
+      g.fillStyle = body; roundRect(g, 4, 14, 64, 110, 18); g.fill();
+      g.shadowColor = 'transparent';
+      g.fillStyle = 'rgba(255,255,255,0.35)'; roundRect(g, 12, 26, 12, 84, 6); g.fill();
+      g.fillStyle = '#ffffff'; roundRect(g, 18, 56, 36, 34, 8); g.fill();
+      g.fillStyle = body; g.beginPath(); g.arc(36, 73, 8, 0, 6.28); g.fill();
+      g.fillStyle = '#4a6fa5'; g.fillRect(26, -6, 20, 22); g.fillRect(-6, -10, 44, 10);
+      g.fillStyle = 'rgba(255,255,255,0.9)';
+      g.beginPath(); g.arc(-6, -4, 10, 0, 6.28); g.arc(2, -14, 7, 0, 6.28); g.fill();
+    } else if (name === 'sponge') {
+      g.rotate(active ? -0.1 : 0.1);
+      g.fillStyle = '#ffd56b'; roundRect(g, -56, -38, 112, 76, 24); g.fill();
+      g.shadowColor = 'transparent';
+      g.fillStyle = '#f3b94a'; roundRect(g, -56, 14, 112, 24, 12); g.fill();
+      g.fillStyle = 'rgba(210,150,40,0.5)';
+      const holes = [[-30, -18], [-4, -24], [24, -14], [-16, 0], [12, 4], [38, -2], [-38, 2]];
+      holes.forEach(([hx, hy]) => { g.beginPath(); g.ellipse(hx, hy, 6, 4, 0.3, 0, 6.28); g.fill(); });
+    } else if (name === 'brush') {
+      g.rotate(-0.7);
+      g.fillStyle = color || '#8fc79a'; g.beginPath(); g.ellipse(0, -6, 22, 28, 0, 0, 6.28); g.fill();
+      g.shadowColor = 'transparent';
+      g.fillStyle = '#e9d7c0'; g.fillRect(-20, -46, 40, 30);
+      g.fillStyle = '#c0c4d6'; g.fillRect(-16, -62, 32, 18);
+      g.fillStyle = '#b48ce0'; roundRect(g, -10, -170, 20, 112, 10); g.fill();
+    } else if (name === 'guasha') {
+      g.rotate(-0.4);
+      const gr = g.createLinearGradient(-40, -40, 40, 40);
+      gr.addColorStop(0, '#ffd3e2'); gr.addColorStop(0.5, '#f7a8c6'); gr.addColorStop(1, '#e889b0');
+      g.fillStyle = gr; g.globalAlpha = 0.95;
+      g.beginPath(); g.moveTo(0, 34);
+      g.bezierCurveTo(-60, -6, -36, -58, 0, -26); g.bezierCurveTo(36, -58, 60, -6, 0, 34); g.fill();
+      g.shadowColor = 'transparent'; g.globalAlpha = 1;
+      g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 3;
+      g.beginPath(); g.arc(-18, -22, 12, 3.6, 5.2); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.ellipse(14, -16, 5, 3, 0.6, 0, 6.28); g.fill();
+    } else if (name === 'tweezers') {
+      g.rotate(0.5);
+      const gap = active ? 0 : 7;
+      g.strokeStyle = '#c7cad8'; g.lineWidth = 7; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(-gap, 0); g.lineTo(-10, -120); g.stroke();
+      g.beginPath(); g.moveTo(gap, 0); g.lineTo(10, -120); g.stroke();
+      g.shadowColor = 'transparent';
+      g.strokeStyle = '#ff9cc2'; g.lineWidth = 9;
+      g.beginPath(); g.moveTo(-8, -70); g.lineTo(-10, -112); g.stroke();
+      g.beginPath(); g.moveTo(8, -70); g.lineTo(10, -112); g.stroke();
+      g.fillStyle = '#ff9cc2'; g.beginPath(); g.arc(0, -124, 12, 0, 6.28); g.fill();
+    } else if (name === 'dropper') {
+      g.rotate(0.35);
+      g.fillStyle = 'rgba(255,190,210,0.95)'; g.beginPath(); g.moveTo(-6, -10); g.lineTo(0, 4); g.lineTo(6, -10); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(230,240,255,0.85)'; roundRect(g, -10, -90, 20, 82, 8); g.fill();
+      g.shadowColor = 'transparent';
+      g.fillStyle = 'rgba(255,170,200,0.9)'; roundRect(g, -8, -48, 16, 38, 6); g.fill();
+      g.fillStyle = '#b48ce0'; roundRect(g, -14, -132, 28, 46, 12); g.fill();
+    }
+    g.restore();
+  }
+
+  function roundRect(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+
+  // ---------- backgrounds ----------
+  // Game: a cozy vanity — tiled wall, round mirror with bulbs behind the client, counter with jars.
+  function vanity(w, h, rect) {
+    const c = SA.Face.canvas(w, h), g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#ffe7de'); bg.addColorStop(1, '#f6cfdc');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    const ts = Math.max(48, Math.min(w, h) / 9);
+    g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 3;
+    for (let x = (w / 2) % ts; x < w; x += ts) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    for (let y = 0; y < h; y += ts) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    // round mirror
+    const cx = rect.x + 300 * rect.s, cy = rect.y + 390 * rect.s, R = Math.min(w * 0.48, 340 * rect.s);
+    const mg = g.createRadialGradient(cx - R * 0.3, cy - R * 0.4, R * 0.1, cx, cy, R);
+    mg.addColorStop(0, '#ffffff'); mg.addColorStop(1, '#dfeaf6');
+    g.fillStyle = '#f2c46d'; g.beginPath(); g.arc(cx, cy, R + 16, 0, 6.28); g.fill();
+    g.fillStyle = mg; g.beginPath(); g.arc(cx, cy, R, 0, 6.28); g.fill();
+    g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 6.28); g.clip();
+    g.fillStyle = 'rgba(255,255,255,0.6)';
+    g.beginPath(); g.moveTo(cx - R, cy - R * 0.2); g.lineTo(cx - R * 0.2, cy - R); g.lineTo(cx, cy - R); g.lineTo(cx - R, cy); g.closePath(); g.fill();
+    g.restore();
+    for (let i = 0; i < 16; i++) { // bulbs
+      const a = i / 16 * 6.28, bx = cx + Math.cos(a) * (R + 16), by = cy + Math.sin(a) * (R + 16);
+      const gl = g.createRadialGradient(bx, by, 0, bx, by, 22);
+      gl.addColorStop(0, 'rgba(255,240,190,0.9)'); gl.addColorStop(1, 'rgba(255,240,190,0)');
+      g.fillStyle = gl; g.beginPath(); g.arc(bx, by, 22, 0, 6.28); g.fill();
+      g.fillStyle = '#fffbe8'; g.beginPath(); g.arc(bx, by, 7, 0, 6.28); g.fill();
+    }
+    // counter with jars
+    const ch = Math.max(40, h * 0.09), cy2 = h - ch;
+    g.fillStyle = '#fff6ee'; g.fillRect(0, cy2, w, ch);
+    g.fillStyle = 'rgba(200,150,170,0.25)'; g.fillRect(0, cy2, w, 5);
+    const jar = (x, jw, jh, col, lid) => {
+      g.fillStyle = col; roundRect(g, x, cy2 - jh + 6, jw, jh, 10); g.fill();
+      g.fillStyle = lid; roundRect(g, x + jw * 0.15, cy2 - jh - 4, jw * 0.7, 14, 5); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.45)'; roundRect(g, x + 6, cy2 - jh + 14, 6, jh * 0.5, 3); g.fill();
+    };
+    const u = Math.min(w, h) / 14;
+    jar(w * 0.04, u * 0.9, u * 1.4, '#cfe9ff', '#8fb6e6');
+    jar(w * 0.04 + u * 1.1, u * 1.1, u * 0.9, '#ffd2e4', '#f2a0bf');
+    jar(w * 0.96 - u * 0.9, u * 0.9, u * 1.6, '#d9f2d4', '#9fd18f');
+    jar(w * 0.96 - u * 2.1, u * 1.0, u * 1.0, '#fff1c4', '#f0c96a');
+    return c;
+  }
+
+  // Menu: dreamy gradient with soft bokeh; bubbles float on top (spawned by main loop).
+  function dreamy(w, h) {
+    const c = SA.Face.canvas(w, h), g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#c7b5f2'); bg.addColorStop(0.55, '#f5b8d4'); bg.addColorStop(1, '#ffd6b8');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    const R = (n) => { n = Math.sin(n * 91.7) * 43758.5; return n - Math.floor(n); };
+    for (let i = 0; i < 18; i++) {
+      const x = R(i) * w, y = R(i + 50) * h, r = (0.05 + R(i + 9) * 0.12) * Math.max(w, h);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, 'rgba(255,255,255,0.28)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.28); g.fill();
+    }
+    return c;
+  }
+
+  return { spawn, burst, confetti, update, render, clear, drawTool, vanity, dreamy };
+})();
