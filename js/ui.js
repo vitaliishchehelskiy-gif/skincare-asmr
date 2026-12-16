@@ -113,8 +113,44 @@ SA.UI = (function () {
     $('[data-act=prevset]').disabled = page === 0;
     $('[data-act=nextset]').disabled = page >= pages() - 1;
   }
+  // Card portraits are costly to draw: cache them, draw one per frame so paging stays smooth,
+  // and warm up the neighbouring pages once the menu is idle.
+  const thumbs = new Map(), THUMB_KEEP = 40;
+  let thumbJobs = [], thumbGen = 0, thumbT = 0;
+  function thumbKey(L) { const rec = SA.State.level(L.id); return L.id + '|' + (rec.stars ? JSON.stringify(SA.State.data.look) : ''); }
+  function thumbOf(L) {
+    const k = thumbKey(L);
+    let c = thumbs.get(k);
+    if (!c) {
+      c = SA.Game.thumbFor(L.id, SA.State.level(L.id).stars ? SA.State.data.look : null);
+      thumbs.set(k, c);
+      if (thumbs.size > THUMB_KEEP) thumbs.delete(thumbs.keys().next().value);
+    }
+    return c;
+  }
+  function pumpThumbs() {
+    thumbT = 0;
+    if (U.screen !== 'menu') { thumbJobs = []; return; }
+    const job = thumbJobs.shift();
+    if (!job) return;
+    if (job.gen === thumbGen || !job.art) {
+      const c = thumbOf(job.L);
+      if (job.art && job.art.isConnected) { job.art.prepend(c); job.art.classList.remove('loading'); }
+    }
+    if (thumbJobs.length) thumbT = setTimeout(pumpThumbs, job.art ? 16 : 120);
+    else if (job.art) prefetchThumbs();
+  }
+  function queueThumbs() { if (!thumbT && thumbJobs.length) thumbT = setTimeout(pumpThumbs, 16); }
+  function prefetchThumbs() {
+    [page + 1, page - 1].forEach(p => {
+      if (p < 0 || p >= pages()) return;
+      C.levels.slice(p * PER, p * PER + PER).forEach(L => { if (!thumbs.has(thumbKey(L))) thumbJobs.push({ L, art: null, gen: thumbGen }); });
+    });
+    if (thumbJobs.length && !thumbT) thumbT = setTimeout(pumpThumbs, 400);
+  }
   function buildCards() {
     const wrap = $('#cards'); wrap.innerHTML = '';
+    thumbGen++; thumbJobs = thumbJobs.filter(j => !j.art);
     const next = SA.State.nextPlayable();
     if (page < 0) page = Math.floor(C.levels.findIndex(l => l.id === next) / PER);
     setPage(page);
@@ -126,7 +162,9 @@ SA.UI = (function () {
       let stars = ''; for (let k = 0; k < 3; k++) stars += ico('star', k < rec.stars ? 'on' : '');
       el.innerHTML = '<div class="art"></div><div class="cname">' + SA.tLevel(L)[0] + '</div><div class="row">' + stars + '</div><span class="num">' + L.id + '</span>';
       const art = el.querySelector('.art');
-      art.appendChild(SA.Game.thumbFor(L.id, rec.stars ? SA.State.data.look : null));
+      const cached = thumbs.get(thumbKey(L));
+      if (cached) art.appendChild(cached);
+      else { art.classList.add('loading'); thumbJobs.unshift({ L, art, gen: thumbGen }); }
       if (!rec.unlocked) {
         const lk = document.createElement('div'); lk.className = 'lock';
         lk.innerHTML = ico('lock') + '<span class="price">' + ico('coin') + L.cost + '</span>';
@@ -135,6 +173,9 @@ SA.UI = (function () {
       el.onclick = () => onCard(L, el);
       wrap.appendChild(el);
     });
+    thumbJobs = thumbJobs.filter(j => j.art).reverse().concat(thumbJobs.filter(j => !j.art));
+    queueThumbs();
+    if (!thumbJobs.length) prefetchThumbs();
     if (page < pages() - 1) return;
     const b = document.createElement('button');
     b.className = 'card bonus locked'; b.style.setProperty('--r', '2deg');

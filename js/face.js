@@ -453,9 +453,10 @@ SA.Face = (function () {
     [-1, 1].forEach(s => soft(g, (q) => { q.moveTo(300 + s * (w + 10), ty + 12); q.quadraticCurveTo(300 + s * (f.lipW + 14), f.lipY - 18, 300 + s * (f.lipW + 10), f.lipY + 12); }, rgba(ch.skinShade, 0.1, -30), 8, 'stroke'));
     // skin texture: pores, freckles, mole
     const R = rnd(rgbOf(ch.skin)[1] * 13);
+    const poreA = rgba(ch.skinShade, 0.05, -35), poreB = rgba(ch.skinShade, 0.07, -40);
     for (let i = 0; i < 2600; i++) {
       const x = 300 + (R() - 0.5) * 2 * cw, y = 170 + R() * 500;
-      g.fillStyle = R() < 0.55 ? 'rgba(255,255,255,0.035)' : rgba(ch.skinShade, 0.05, -35);
+      g.fillStyle = R() < 0.55 ? 'rgba(255,255,255,0.035)' : poreA;
       g.fillRect(x, y, 1.1, 1.1);
     }
     const fc = hexShade(ch.skinShade, -40);
@@ -475,7 +476,7 @@ SA.Face = (function () {
     for (let i = 0; i < 5200; i++) {
       const cx = R() < 0.5 ? 300 + (R() - 0.5) * 2 * f.noseW * 1.6 : 300 + (R() < 0.5 ? -1 : 1) * (cw * 0.25 + R() * cw * 0.45);
       const y = R() < 0.5 ? f.noseY - 20 + R() * 70 : 430 + R() * 110, sz = 0.6 + R() * 0.7;
-      g.fillStyle = R() < 0.5 ? rgba(ch.skinShade, 0.07, -40) : 'rgba(255,255,255,0.05)';
+      g.fillStyle = R() < 0.5 ? poreB : 'rgba(255,255,255,0.05)';
       g.fillRect(cx, y, sz, sz);
     }
     // dewy T-zone sheen (skin after skincare reads as slightly glossy)
@@ -917,10 +918,12 @@ SA.Face = (function () {
     const art = {
       ch, geo, lipTint: null,
       open: drawBase(geo, ch, true),
-      closed: drawBase(geo, ch, false),
       top: drawBand(geo, ch),
-      hairMask: hairMaskOf(geo, ch),
     };
+    // menu thumbnails only need the open-eyed face: the rest is drawn on first use in a level
+    const lazy = (name, make) => Object.defineProperty(art, name, { configurable: true, get() { const v = make(); Object.defineProperty(art, name, { value: v, writable: true }); return v; } });
+    lazy('closed', () => drawBase(geo, ch, false));
+    lazy('hairMask', () => hairMaskOf(geo, ch));
     // hair pulled back, drawn lazily the first time an up-do is chosen
     art.up = () => art._up || (art._up = (() => {
       const gt = Object.assign({}, geo, { f: Object.assign({}, geo.f, { hair: 'tied', tiedFrom: geo.f.hair }) });
