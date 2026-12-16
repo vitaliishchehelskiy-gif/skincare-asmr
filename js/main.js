@@ -58,13 +58,14 @@ window.SA = window.SA || {};
   function resume() {
     if (!SA.paused) return;
     SA.paused = false; last = 0;
-    SA.Audio.resume();
+    if (!SA.SDK.adBusy) SA.Audio.resume(); // an ad still playing keeps the game silent
   }
 
   function pos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 
   function bindInput() {
     cv.addEventListener('pointerdown', (e) => {
+      if (SA.paused) return; // no interaction between onPause and onResume
       SA.Audio.unlock();
       const [x, y] = pos(e);
       if (SA.Game.pointerDown(e, x, y)) { try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } e.preventDefault(); }
@@ -89,7 +90,7 @@ window.SA = window.SA || {};
       switch (e.code) {
         case 'Escape': SA.UI.escape(); break; // no preventDefault on Esc (Playables rule)
         case 'KeyP': SA.UI.openPause(); break;
-        case 'Space': case 'Enter': SA.UI.confirmPrimary(); e.preventDefault(); break;
+        case 'Space': case 'Enter': if (SA.UI.confirmPrimary()) e.preventDefault(); break; // otherwise a focused button gets its own key press
       }
     });
   }

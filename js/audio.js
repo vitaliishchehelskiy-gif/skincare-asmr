@@ -92,7 +92,7 @@ SA.Audio = (function () {
     return 'data:audio/wav;base64,' + btoa(bin);
   }
   function unmuteTag() {
-    if (tagOk || SA.paused) return;
+    if (tagOk || SA.paused || (SA.SDK && SA.SDK.adBusy)) return; // never wake audio while paused or during an ad
     if (!tag) {
       tag = document.createElement('audio');
       tag.setAttribute('x-webkit-airplay', 'deny'); tag.setAttribute('playsinline', '');
@@ -103,7 +103,7 @@ SA.Audio = (function () {
 
   function unlock() {
     unmuteTag();
-    if (ctx) { if (ctx.state !== 'running' && !SA.paused) ctx.resume(); return; }
+    if (ctx) { if (ctx.state !== 'running' && !SA.paused && !(SA.SDK && SA.SDK.adBusy)) ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     // iOS: play through the ringer switch like a media app

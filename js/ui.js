@@ -90,7 +90,7 @@ SA.UI = (function () {
     $('#modal').classList.add('hidden');
     const cb = modalOnClose; modalOnClose = null; syncFreeze(); if (cb) cb();
   };
-  U.confirmPrimary = function () { if (!$('#modal').classList.contains('hidden') && modalPrimary) modalPrimary.click(); };
+  U.confirmPrimary = function () { if (!$('#modal').classList.contains('hidden') && modalPrimary) { modalPrimary.click(); return true; } return false; };
   function syncFreeze() {
     const styleStep = SA.Game.inStyleStep();
     SA.Game.frozen = !$('#modal').classList.contains('hidden') || (!$('#style').classList.contains('hidden') && !styleStep);
@@ -132,6 +132,7 @@ SA.UI = (function () {
   function pumpThumbs() {
     thumbT = 0;
     if (U.screen !== 'menu') { thumbJobs = []; return; }
+    if (SA.paused) { thumbT = setTimeout(pumpThumbs, 250); return; } // no rendering while paused
     const job = thumbJobs.shift();
     if (!job) return;
     if (job.gen === thumbGen || !job.art) {
@@ -498,7 +499,7 @@ SA.UI = (function () {
   U.init = function () {
     installIcons(); setBtnIcons(); U.applyTexts();
     document.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-act]'); if (!b) return;
+      const b = e.target.closest('[data-act]'); if (!b || SA.paused) return;
       SA.Audio.unlock();
       const a = b.dataset.act;
       switch (a) {
