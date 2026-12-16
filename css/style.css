@@ -147,7 +147,7 @@ body.gesturing #hud button { pointer-events: none !important; opacity: .45; tran
 .sheet { position: absolute; inset: 0; background: rgba(60,30,90,.35); display: grid; place-items: center; pointer-events: auto; animation: fade .2s; }
 @keyframes fade { from { opacity: 0; } }
 .sheet-panel { background: var(--cream); border: 4px solid #fff; border-radius: 1.4rem; box-shadow: 0 8px 0 #c9b2e8, 0 18px 40px rgba(40,20,80,.4);
-  padding: 1.2rem 1.4rem; max-width: 94vw; max-height: 92vh; overflow: auto; animation: popin .25s; }
+  padding: 1.2rem 1.4rem; max-width: 94vw; max-height: 92vh; overflow: auto; animation: popin .25s; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .btn { pointer-events: auto; min-height: 48px; padding: .5rem 1.4rem; border-radius: .9rem; border: 3px solid #fff; font-weight: 900; font-size: 1.05rem;
   color: #fff; background: linear-gradient(#c7a6ee, var(--purple)); box-shadow: 0 4px 0 var(--purple-d); display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
 .btn.primary { background: linear-gradient(#b6ec84, var(--green-d)); box-shadow: 0 4px 0 #2f6e20; }
@@ -232,3 +232,13 @@ body.gesturing #hud button { pointer-events: none !important; opacity: .45; tran
 }
 .item .sw.live { width: 3.2rem; height: 3.2rem; overflow: hidden; background: radial-gradient(circle at 35% 25%, #fff, #dcebf7); }
 .item .sw.live canvas { width: 100%; height: 100%; object-fit: cover; transform: scale(1.6); }
+/* rewarded ads */
+.btn .ad-ico { width: 1.3em; height: 1.3em; margin-right: .35em; vertical-align: -.25em; }
+.ad-double { display: block; margin: .6rem auto 0; animation: adglow 1.6s ease-in-out infinite; }
+.ad-double.hidden { display: none; }
+@keyframes adglow { 50% { transform: scale(1.05); } }
+.dev-ad { position: fixed; inset: 0; z-index: 9999; background: rgba(10,8,20,.92); display: flex; align-items: center; justify-content: center; color: #fff; text-align: center; }
+.dev-ad b { display: block; font-size: 2rem; letter-spacing: .2em; }
+.dev-ad small { display: block; opacity: .7; margin: .4rem 0 1rem; }
+.dev-ad i { display: block; height: 6px; width: 14rem; border-radius: 3px; background: linear-gradient(#fff,#fff) 0/0 100% no-repeat #444; animation: adbar 1.6s linear forwards; }
+@keyframes adbar { to { background-size: 100% 100%; } }

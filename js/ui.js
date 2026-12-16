@@ -23,6 +23,7 @@ SA.UI = (function () {
     bow: '<path d="M12 11L3 5v13zM12 11l9-6v13z"/><circle cx="12" cy="11" r="3"/><path d="M11 13l-3 9h3l1-5 1 5h3l-3-9z"/>',
     skip: '<path d="M3 4l9 8-9 8zM12 4l9 8-9 8z"/>',
     heart: '<path d="M12 21s-8.5-5.3-8.5-11.2A4.8 4.8 0 0112 7a4.8 4.8 0 018.5 2.8C20.5 15.7 12 21 12 21z"/>',
+    ad: '<rect x="1.5" y="4" width="21" height="16" rx="4"/><path d="M10 8.5v7l6-3.5z" fill="#000" fill-opacity=".45"/>',
     check: '<path d="M4 12l5 5L20 6" stroke="#000" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   };
   function svgUrl(body) {
@@ -197,8 +198,11 @@ SA.UI = (function () {
     if (coins < L.cost) {
       SA.Audio.deny();
       if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
-      U.toast(SA.t('needCoins', { n: L.cost - coins }));
-      return false;
+      U.modal(SA.t('unlockTitle', { n: L.id }), SA.t('needCoins', { n: L.cost - coins }), [
+        { label: SA.t('later') },
+        { html: adBtn('+' + C.economy.adCoins), buy: true, onClick: adCoins },
+      ], el ? null : () => U.showMenu()); // from the finale: never leave the player on an empty screen
+      return true;
     }
     SA.Audio.click();
     U.modal(SA.t('unlockTitle', { n: L.id }), null, [
@@ -284,7 +288,7 @@ SA.UI = (function () {
       w.appendChild(b);
     });
   }
-  const LIVE = { hairdo: '50% 0%', top: '50% 100%', acc: '50% 75%' };
+  const LIVE = { hairdo: '50% 0%', top: '50% 100%', acc: '50% 75%', liner: '50% 55%', lashes: '50% 55%' };
   function swatch(it) {
     if (LIVE[it.cat]) return '<span class="sw live"></span>';
     if (!it.value) return '<span class="sw" style="background:#f3eef8">∅</span>';
@@ -320,10 +324,25 @@ SA.UI = (function () {
   }
   function updateBuy() {
     const b = $('#style [data-act=buy]');
-    if (!styleSel) { b.classList.add('hidden'); return; }
+    if (!styleSel) { b.classList.add('hidden'); $('#style [data-act=adCoins]').classList.add('hidden'); return; }
     b.classList.remove('hidden');
     b.innerHTML = ico('coin') + '<b>' + styleSel.cost + ' · ' + SA.t('buy') + '</b>';
     b.disabled = SA.State.data.coins < styleSel.cost;
+    const ac = $('#style [data-act=adCoins]'); ac.classList.toggle('hidden', !b.disabled); ac.innerHTML = adBtn('+' + C.economy.adCoins);
+  }
+  function adBtn(label) { return ico('ad') + '<b>' + label + '</b>'; }
+  // rewarded ad wrapper for UI: opt-in only, a failed/skipped ad just tells the player and changes nothing
+  async function watchAd(id, onReward) {
+    if (SA.SDK.adBusy) return;
+    const ok = await SA.SDK.rewarded(id);
+    if (ok) onReward(); else U.toast(SA.t('adFail'));
+  }
+  function adCoins() {
+    watchAd('coins', () => {
+      SA.State.addCoins(C.economy.adCoins); SA.State.save(true); SA.Audio.coin(); pulseCoins();
+      U.toast(SA.t('chestText', { n: C.economy.adCoins }));
+      if (!$('#style').classList.contains('hidden')) { buildItems(); updateBuy(); }
+    });
   }
   function buyStyle() {
     if (!styleSel) return;
@@ -356,6 +375,8 @@ SA.UI = (function () {
     let s = ''; for (let k = 0; k < 3; k++) s += ico('star', k < d.stars ? 'on' : '');
     $('.big-stars').innerHTML = s;
     $('#finCoins').textContent = '+' + d.coins;
+    const ad2 = $('[data-act=adDouble]'); ad2.classList.toggle('hidden', !(d.coins > 0)); ad2.disabled = false;
+    ad2.innerHTML = adBtn(SA.t('adDouble', { n: d.coins }));
     const last = !C.levels.find(l => l.id === d.levelId + 1);
     $('[data-act=next]').classList.toggle('hidden', last);
     $('.finale-end').classList.toggle('hidden', !last);
@@ -363,6 +384,22 @@ SA.UI = (function () {
     // shown after the confetti; skipped if the player already left the level
     setTimeout(() => { if (finData === d && U.screen === 'hud' && SA.Game.phase === 'finale' && SA.Game.levelId() === d.levelId) $('#finale').classList.remove('hidden'); }, 900);
   };
+  function adDouble() {
+    const d = finData, b = $('[data-act=adDouble]'); if (!d || b.disabled) return;
+    b.disabled = true;
+    SA.SDK.rewarded('double').then(ok => {
+      if (finData !== d) return;
+      if (!ok) { b.disabled = false; U.toast(SA.t('adFail')); return; }
+      SA.State.addCoins(d.coins); SA.State.save(true); SA.Audio.levelDone(); pulseCoins();
+      $('#finCoins').textContent = '+' + d.coins * 2; b.classList.add('hidden');
+    });
+  }
+  // interstitial only at a natural break: leaving a finished level, every 3rd time
+  let finCount = 0;
+  function breakAd(go) {
+    if (++finCount % 3 !== 0 || !SA.SDK.inPlayables()) { go(); return; }
+    SA.SDK.interstitial().then(go, go);
+  }
   function finaleNext() {
     const L = C.levels.find(l => l.id === finData.levelId + 1);
     if (!L) { U.showMenu(); return; }
@@ -433,7 +470,14 @@ SA.UI = (function () {
   };
   function claimChest() {
     const d = SA.State.data, E = C.economy;
-    if (d.chest > 0) { SA.Audio.deny(); return; }
+    if (d.chest > 0) {
+      SA.Audio.click();
+      U.modal(SA.t('chestTitle'), SA.t('chestAdText'), [
+        { label: SA.t('later') },
+        { html: adBtn(SA.t('openNow')), buy: true, onClick: () => watchAd('chest', () => { d.chest = 0; claimChest(); }) },
+      ]);
+      return;
+    }
     const n = E.chestReward[0] + Math.floor(Math.random() * (E.chestReward[1] - E.chestReward[0] + 1));
     d.chest = E.chestInterval;
     SA.State.addCoins(n); SA.State.save(true);
@@ -461,9 +505,11 @@ SA.UI = (function () {
         case 'chest': claimChest(); break;
         case 'prevset': SA.Audio.click(); setPage(page - 1); buildCards(); break;
         case 'nextset': SA.Audio.click(); setPage(page + 1); buildCards(); break;
-        case 'next': SA.Audio.click(); finaleNext(); break;
+        case 'next': SA.Audio.click(); breakAd(finaleNext); break;
+        case 'adDouble': SA.Audio.click(); adDouble(); break;
+        case 'adCoins': SA.Audio.click(); adCoins(); break;
         case 'replay': SA.Audio.click(); U.startLevel(finData.levelId); break;
-        case 'menu': SA.Audio.click(); $('#finale').classList.add('hidden'); U.showMenu(); break;
+        case 'menu': SA.Audio.click(); $('#finale').classList.add('hidden'); if (U.screen === 'hud' && SA.Game.phase === 'finale') breakAd(U.showMenu); else U.showMenu(); break;
       }
     });
   };
@@ -472,6 +518,7 @@ SA.UI = (function () {
     const cost = C.step.skipCost;
     U.modal(SA.t('skipTitle'), SA.t('skipText', { n: cost }), [
       { label: SA.t('cancel') },
+      { html: adBtn(SA.t('free')), buy: true, onClick: () => watchAd('skip', () => { if (SA.Game.canSkip()) SA.Game.skip(); }) },
       { html: ico('coin') + '<b>' + cost + '</b>', primary: true, onClick: () => {
         if (!SA.State.spend(cost)) { SA.Audio.deny(); U.toast(SA.t('needCoins', { n: cost - SA.State.data.coins })); return; }
         SA.Game.skip();

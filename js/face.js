@@ -281,15 +281,37 @@ SA.Face = (function () {
     hg.addColorStop(0, shade(ch.hair, 22)); hg.addColorStop(0.6, ch.hair); hg.addColorStop(1, shade(ch.hair, -25));
     g.fillStyle = hg; g.fill(p);
     g.save(); g.clip(p); g.lineCap = 'round';
-    for (let i = 0; i < (coil ? 900 : 520); i++) { // curl loops
-      const a = R() * Math.PI * 2, d = Math.sqrt(R()), x = cx + Math.cos(a) * rx * 1.15 * d, y = cy + Math.sin(a) * ry * 1.15 * d;
-      const r = coil ? 3 + R() * 4 : 6 + R() * 9, s = R() * 6;
-      g.strokeStyle = R() < 0.45 ? rgba(ch.hair, 0.35, 45 + R() * 25) : rgba(ch.hair, 0.45, -40);
-      g.lineWidth = coil ? 1.2 : 1.6 + R();
-      g.beginPath(); g.arc(x, y, r, s, s + 3.6 + R() * 2); g.stroke();
-    }
+    ringlets(g, ch, R, coil ? 1500 : 950, () => { // dense spiral curls, darker ones first for depth
+      const a = R() * Math.PI * 2, d = Math.sqrt(R());
+      return [cx + Math.cos(a) * rx * 1.12 * d, cy + Math.sin(a) * ry * 1.12 * d - 14];
+    }, coil, cx);
     soft(g, ell(cx - rx * 0.45, cy - ry * 0.35, rx * 0.35, ry * 0.25, -0.5), rgba(ch.hair, 0.25, 60), 30);
     g.restore();
+  }
+
+  // one spiral curl seen from the side: dark body + thin highlight offset towards the light
+  function ringlet(g, ch, R, x, y, coil, ang, dark) {
+    const L = coil ? 10 + R() * 10 : 22 + R() * 24, r = coil ? 2.4 + R() * 1.6 : 3.8 + R() * 2.6, turns = L / (r * (coil ? 3 : 4.2));
+    const dx = Math.cos(ang), dy = Math.sin(ang), n = Math.max(6, Math.ceil(turns * 8)), p = new Path2D();
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, s = t * L, o = Math.sin(t * turns * 6.283) * r * (1 - t * 0.3);
+      const px = x + dx * s - dy * o, py = y + dy * s + dx * o;
+      if (k) p.lineTo(px, py); else p.moveTo(px, py);
+    }
+    // a curl is a twisted tube: shadowed edge, body, then a thin highlight on the lit side
+    g.strokeStyle = rgba(ch.hair, 0.55, -55); g.lineWidth = r * 1.5; g.stroke(p);
+    if (dark) return;
+    g.strokeStyle = rgba(ch.hair, 0.95, -8 + R() * 22); g.lineWidth = r * 0.85; g.stroke(p);
+    g.save(); g.translate(-r * 0.22, -r * 0.28);
+    g.strokeStyle = rgba(ch.hair, 0.55, 50 + R() * 30); g.lineWidth = Math.max(0.7, r * 0.22); g.stroke(p);
+    g.restore();
+  }
+  function ringlets(g, ch, R, n, pick, coil, cx) {
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (let i = 0; i < n; i++) {
+      const [x, y] = pick(), lean = Math.max(-1, Math.min(1, (x - cx) / 200)) * 0.6;
+      ringlet(g, ch, R, x, y, coil, Math.PI / 2 - lean + (R() - 0.5) * 1.1, i < n * 0.35);
+    }
   }
 
   function strandHair(g, ch, hp, f, wavy, bottom) {
@@ -657,7 +679,7 @@ SA.Face = (function () {
     for (let i = 0; i < (curly ? 420 : 160); i++) {
       const x = x0 + R() * (x1 - x0), y = y0 + R() * (y1 - y0);
       g.strokeStyle = R() < 0.5 ? rgba(ch.hair, 0.3, 40 + R() * 30) : rgba(ch.hair, 0.4, -40);
-      if (curly) { const r = f.hair === 'coily' ? 3 + R() * 3 : 5 + R() * 7, s = R() * 6; g.lineWidth = 1.3; g.beginPath(); g.arc(x, y, r, s, s + 3.8); g.stroke(); }
+      if (curly) ringlet(g, ch, R, x, y, f.hair === 'coily', Math.PI / 2 - Math.max(-1, Math.min(1, (x - 300) / 200)) * 0.8 + (R() - 0.5), i < 120);
       else { g.lineWidth = 0.8 + R() * 1.6; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (x - 300) * 0.2, y + 30, x + (x - 300) * 0.35, y + 70); g.stroke(); }
     }
   }
@@ -686,6 +708,24 @@ SA.Face = (function () {
       soft(g, (q) => { q.moveTo(300, 120); q.lineTo(300, 216); }, rgba(ch.skinShade, 0.6, -10), 4, 'stroke'); // part
     } else hairTexture(g, ch, f, 300 - cw - 20, 110, 300 + cw + 20, 370, 61);
     g.restore();
+    // soft hairline: fine baby hairs spill over the forehead instead of a hard edge
+    const RB = rnd(rgbOf(ch.hair)[0] * 7 + 11), bz = (a, b, c2, d, t) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c2 + t * t * t * d; };
+    g.lineCap = 'round';
+    if (curly) for (let i = 0; i < 46; i++) { // a few curls fall over the hairline
+      const s = i % 2 ? 1 : -1, t = 0.05 + RB() * 0.85, x = 300 + s * (300 - bz(290, 300 - cw * 0.55, 300 - cw + 16, 300 - cw - 8, t)), y = bz(222, 212, 296, 362, t) - 6;
+      ringlet(g, ch, RB, x, y, f.hair === 'coily', Math.PI / 2 - s * (0.25 + t * 0.6) + (RB() - 0.5) * 0.5, false);
+    }
+    for (let i = 0; i < 280; i++) {
+      const s = i % 2 ? 1 : -1, t = RB() * 0.95;
+      const x = 300 + s * (300 - bz(290, 300 - cw * 0.55, 300 - cw + 16, 300 - cw - 8, t)), y = bz(222, 212, 296, 362, t);
+      let vx = 300 - x, vy = 430 - y; const vl = Math.hypot(vx, vy); vx /= vl; vy /= vl;
+      const len = (curly ? 2.5 : 3) + RB() * (curly ? 4 : 8), x0 = x - vx * 3, y0 = y - vy * 3;
+      g.strokeStyle = rgba(ch.hair, 0.3 + RB() * 0.4, (RB() - 0.5) * 30); g.lineWidth = curly ? 0.9 + RB() * 0.6 : 0.5 + RB() * 0.5;
+      g.beginPath(); g.moveTo(x0, y0);
+      if (curly) g.arc(x0 + vx * len * 0.5, y0 + vy * len * 0.5, len * 0.5, Math.atan2(-vy, -vx), Math.atan2(-vy, -vx) + 4.5);
+      else g.quadraticCurveTo(x0 + vx * len * 0.5 + s * 2, y0 + vy * len * 0.5, x0 + vx * len + s * (RB() * 3), y0 + vy * len);
+      g.stroke();
+    }
     return c;
   }
   // alpha mask of the visible hair (for hair-wash / comb steps)
@@ -753,24 +793,79 @@ SA.Face = (function () {
     geo = geo || cur;
     const f = geo.f;
     const S = SA.CONFIG.style, val = (id) => { const it = S.find(s => s.id === id); return it ? it.value : null; };
-    const shadow = val(look.shadow), blush = val(look.blush), lips = val(look.lips), st = val(look.sticker);
+    const shadow = val(look.shadow), blush = val(look.blush), st = val(look.sticker), glow = val(look.glow);
+    const liner = itemOf(look.liner), lashes = val(look.lashes), cw = f.cheek;
     g.save(); g.clip(geo.face);
-    if (shadow) {
-      geo.eyes.forEach(e => {
-        const sg = g.createRadialGradient(e.x, e.y - 12, 4, e.x, e.y - 12, 44);
-        sg.addColorStop(0, shadow); sg.addColorStop(1, 'rgba(0,0,0,0)');
-        g.globalAlpha = 0.55; g.fillStyle = sg; g.beginPath(); g.ellipse(e.x, e.y - 12, 46, 26, 0, 0, Math.PI * 2); g.fill();
-      });
-      g.globalAlpha = 1;
-    }
+    // contour-aware blush: swept along the cheekbone towards the temple, soft edges
     if (blush) {
-      [300 - f.cheek * 0.5, 300 + f.cheek * 0.5].forEach(x => {
-        const bg = g.createRadialGradient(x, 488, 4, x, 488, 54);
-        bg.addColorStop(0, blush); bg.addColorStop(1, 'rgba(255,255,255,0)');
-        g.globalAlpha = 0.5; g.fillStyle = bg; g.beginPath(); g.arc(x, 488, 54, 0, Math.PI * 2); g.fill();
+      [-1, 1].forEach(s => {
+        const x = 300 + s * cw * 0.5, y = 476;
+        g.save(); g.translate(x, y); g.rotate(-s * 0.38); g.scale(1, 0.55);
+        const bg = g.createRadialGradient(0, 0, 4, 0, 0, 66);
+        bg.addColorStop(0, rgba(blush, 0.42)); bg.addColorStop(0.55, rgba(blush, 0.2)); bg.addColorStop(1, rgba(blush, 0));
+        g.fillStyle = bg; g.beginPath(); g.arc(0, 0, 66, 0, Math.PI * 2); g.fill();
+        g.restore();
       });
-      g.globalAlpha = 1;
     }
+    // highlighter: cheekbone tops, nose bridge, cupid's bow, brow bone
+    if (glow) {
+      g.save(); g.globalCompositeOperation = 'screen';
+      const spot = (x, y, rx, ry, rot, a) => {
+        g.save(); g.translate(x, y); g.rotate(rot); g.scale(1, ry / rx);
+        const hg = g.createRadialGradient(0, 0, 1, 0, 0, rx);
+        hg.addColorStop(0, rgba(glow, a)); hg.addColorStop(1, rgba(glow, 0));
+        g.fillStyle = hg; g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill(); g.restore();
+      };
+      [-1, 1].forEach(s => { spot(300 + s * cw * 0.55, 440, 40, 11, -s * 0.45, 0.55); spot(300 + s * 66, f.eyeY - 44, 22, 7, s * 0.2, 0.35); });
+      spot(300, f.noseY - 40, 7, 30, 0, 0.45); spot(300, f.noseY + 8, 6, 5, 0, 0.5);
+      spot(300, f.lipY - f.lipUp - 6, 9, 4, 0, 0.5);
+      g.restore();
+    }
+    geo.eyes.forEach((e, i) => {
+      const flip = i ? 1 : -1, L = lids(e, flip, f);
+      const lid = eyesOpen ? L.up : [L.ix, L.iy, e.x - flip * 16, e.y + 6 + 7 * f.openLo, e.x + flip * 22, e.y + 4 + 5 * f.openLo, L.ox, L.oy];
+      // eyeshadow: only on the lid, deepest at the outer corner, blended up into the crease
+      if (shadow) {
+        const top = eyesOpen ? e.y - L.uh - 30 : e.y - 34;
+        const p = new Path2D(); p.moveTo(lid[0], lid[1]); p.bezierCurveTo(...lid.slice(2));
+        p.quadraticCurveTo(L.ox + flip * 16, L.oy - 14, e.x + flip * 10, top);
+        p.quadraticCurveTo(e.x - flip * 30, top + 2, lid[0] - flip * 4, lid[1] - 6); p.closePath();
+        g.save(); g.clip(p);
+        const sg = g.createRadialGradient(e.x + flip * 22, e.y - 8, 3, e.x + flip * 8, e.y - 10, 58);
+        sg.addColorStop(0, rgba(shadow, 0.78)); sg.addColorStop(0.5, rgba(shadow, 0.45)); sg.addColorStop(1, rgba(shadow, 0));
+        g.fillStyle = sg; g.fillRect(e.x - 80, e.y - 90, 160, 110);
+        if (eyesOpen) { // shimmer on the centre of the lid
+          const sh = g.createRadialGradient(e.x, e.y - L.uh * 0.9, 1, e.x, e.y - L.uh * 0.9, 14);
+          sh.addColorStop(0, 'rgba(255,255,255,0.35)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = sh; g.fillRect(e.x - 20, e.y - L.uh - 16, 40, 32);
+        }
+        g.restore();
+        if (eyesOpen) { // smudged along the lower lash line, outer half
+          g.save(); g.lineCap = 'round'; g.strokeStyle = rgba(shadow, 0.35); g.lineWidth = 4;
+          g.beginPath(); g.moveTo(L.lo[0], L.lo[1] + 2); g.bezierCurveTo(L.lo[2], L.lo[3] + 3, (L.lo[2] + L.lo[4]) / 2, (L.lo[3] + L.lo[5]) / 2 + 3, e.x - flip * 6, e.y + L.lh + 1); g.stroke();
+          g.restore();
+        }
+      }
+      // eyeliner along the lash line; the wing lifts from the outer corner
+      if (liner && liner.value) {
+        g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = liner.value; g.fillStyle = liner.value;
+        g.lineWidth = 2.2; g.beginPath(); g.moveTo(lid[0] + flip * 6, lid[1] - 1); g.bezierCurveTo(...lid.slice(2)); g.stroke();
+        const [mx, my] = bez(lid, 0.55);
+        g.lineWidth = 3.6; g.beginPath(); g.moveTo(mx, my - 0.5); g.quadraticCurveTo(...bez(lid, 0.8), lid[6], lid[7]); g.stroke();
+        if (liner.kind === 'wing') {
+          const wx = lid[6] + flip * 17, wy = lid[7] - (eyesOpen ? 10 : 4);
+          g.beginPath(); g.moveTo(lid[6] - flip * 10, lid[7] - 2); g.quadraticCurveTo(lid[6] + flip * 6, lid[7] - 2, wx, wy);
+          g.quadraticCurveTo(lid[6] + flip * 3, lid[7] + 1.5, lid[6] - flip * 12, lid[7] + 0.5); g.closePath(); g.fill();
+        }
+        g.restore();
+      }
+      // mascara: longer, darker, fuller lashes on top of the natural ones
+      if (lashes) {
+        const k = lashes === 'drama' ? 1.75 : lashes === 'volume' ? 1.45 : 1.22, fl = Object.assign({}, f, { lash: f.lash * k });
+        const reps = lashes === 'mascara' ? 1 : 2;
+        for (let r = 0; r < reps; r++) lashFan(g, lid, flip, '#0b0706', eyesOpen ? 1 : -1, fl, Math.round(e.x * 11) + r * 7);
+      }
+    });
     if (st === 'freckles') {
       g.fillStyle = 'rgba(140,80,50,0.45)';
       const pts = [[250, 462], [262, 474], [240, 478], [272, 458], [350, 462], [338, 474], [360, 478], [328, 458], [292, 450], [308, 452]];
@@ -792,10 +887,12 @@ SA.Face = (function () {
     g.fillStyle = b; g.fill(p);
     g.save(); g.clip(p);
     const R = rnd(seed); g.lineCap = 'round';
-    for (let i = 0; i < 160; i++) {
-      const x = R() * W, y = R() * H, a = R() * 6.28, r = 10 + R() * 26;
-      g.strokeStyle = R() < 0.5 ? rgba(ch.hair, 0.35, 45 + R() * 25) : rgba(ch.hair, 0.4, -40);
-      g.lineWidth = 1 + R() * 1.5; g.beginPath(); g.arc(x, y, r, a, a + 1.4); g.stroke();
+    const hk = ch.f && ch.f.hair;
+    if (hk === 'coily' || hk === 'curly') ringlets(g, ch, R, 700, () => [R() * W, R() * H], hk === 'coily', 300);
+    else for (let i = 0; i < 260; i++) {
+      const x = R() * W, y = R() * H, a = R() * 6.28, r = 18 + R() * 40;
+      g.strokeStyle = R() < 0.5 ? rgba(ch.hair, 0.3, 45 + R() * 25) : rgba(ch.hair, 0.38, -40);
+      g.lineWidth = 0.7 + R() * 1.3; g.beginPath(); g.arc(x, y, r, a, a + 0.9); g.stroke();
     }
     g.restore();
   }
@@ -825,10 +922,18 @@ SA.Face = (function () {
     if (!look || art.ch.band !== 'none') return false;
     const it = itemOf(look.hairdo); return !!(it && UP[it.value]);
   }
+  // hairdos are drawn every frame in salon steps: bake each one once per client
   function drawHairdo(g, look, art) {
     if (!look || art.ch.band !== 'none') return;
     const it = itemOf(look.hairdo); if (!it || !it.value) return;
-    const ch = art.ch, cw = art.geo.f.cheek, k = it.value;
+    if (!art._hd || art._hd.k !== it.value) {
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      hairdoRaw(c.getContext('2d'), art, it.value); art._hd = { k: it.value, c };
+    }
+    g.drawImage(art._hd.c, 0, 0);
+  }
+  function hairdoRaw(g, art, k) {
+    const ch = art.ch, cw = art.geo.f.cheek;
     g.save();
     if (k === 'bun') {
       hairBlob(g, ch, (p) => p.arc(300, 96, 60, 0, 6.28), 5);
@@ -872,7 +977,8 @@ SA.Face = (function () {
         g.strokeStyle = rgba(col, 0.6, -40); g.lineWidth = 2;
         for (let x = 250; x < 356; x += 12) { g.beginPath(); g.moveTo(x, 602); g.lineTo(x, 672); g.stroke(); }
       }
-      const p = k === 'kimono' ? topPath(30, 30) : k === 'cami' ? topPath(110, 6) : k === 'sweater' ? topPath(60, -4) : topPath(52, 14);
+      const NECK = { kimono: [30, 30], cami: [110, 6], sweater: [60, -4], dress: [104, 16], offshoulder: [190, -2], blouse: [46, 10], denim: [40, 34], sailor: [40, 30], sport: [44, 4], cardigan: [36, 40], satin: [100, 20] };
+      const nk = NECK[k] || [52, 14], p = topPath(nk[0], nk[1]);
       const tg = g.createLinearGradient(0, 660, 0, 720); tg.addColorStop(0, shade(col, 12)); tg.addColorStop(1, shade(col, -14));
       g.fillStyle = tg; g.fill(p);
       g.save(); g.clip(p);
@@ -888,8 +994,51 @@ SA.Face = (function () {
       } else if (k === 'tee') {
         g.strokeStyle = rgba(col, 0.8, -30); g.lineWidth = 4; g.beginPath(); g.moveTo(248, 668); g.quadraticCurveTo(300, 698, 352, 668); g.stroke();
         star(g, 420, 708, 8, '#ffffff');
+      } else if (k === 'dress' || k === 'satin') { // sweetheart neckline; satin gets a lace trim and sheen
+        if (k === 'satin') {
+          const sh = g.createLinearGradient(120, 0, 480, 0); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.35, 'rgba(255,255,255,0.35)'); sh.addColorStop(0.5, 'rgba(255,255,255,0)'); sh.addColorStop(0.75, 'rgba(255,255,255,0.25)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = sh; g.fillRect(0, 660, 600, 60);
+          g.fillStyle = '#fff7f0'; for (let x = 196; x <= 404; x += 9) { const y = 668 + (1 - Math.pow((x - 300) / 104, 2)) * 22; g.beginPath(); g.arc(x, y, 4.5, 0, Math.PI); g.fill(); }
+        } else {
+          g.strokeStyle = rgba(col, 0.7, -35); g.lineWidth = 2; g.beginPath(); g.moveTo(196, 670); g.quadraticCurveTo(250, 700, 300, 686); g.quadraticCurveTo(350, 700, 404, 670); g.stroke();
+        }
+      } else if (k === 'offshoulder') { // ruffle across the shoulders
+        g.fillStyle = rgba(col, 1, 18);
+        for (let x = 0; x <= 600; x += 22) { g.beginPath(); g.ellipse(x, 678 + Math.abs(x - 300) * 0.03, 14, 10, 0, 0, Math.PI * 2); g.fill(); }
+        g.strokeStyle = rgba(col, 0.5, -35); g.lineWidth = 1.5;
+        for (let x = 0; x <= 600; x += 22) { g.beginPath(); g.moveTo(x - 6, 672); g.lineTo(x - 2, 688); g.stroke(); }
+      } else if (k === 'blouse') { // rounded white collar + buttons
+        g.fillStyle = '#ffffff'; g.strokeStyle = 'rgba(150,130,150,0.5)'; g.lineWidth = 1.5;
+        [-1, 1].forEach(s => { g.beginPath(); g.moveTo(300, 676); g.bezierCurveTo(300 + s * 20, 668, 300 + s * 62, 664, 300 + s * 70, 672); g.bezierCurveTo(300 + s * 74, 696, 300 + s * 30, 706, 300, 682); g.closePath(); g.fill(); g.stroke(); });
+        g.fillStyle = rgba(col, 1, -40); [698, 712].forEach(y => { g.beginPath(); g.arc(300, y, 2.6, 0, Math.PI * 2); g.fill(); });
+      } else if (k === 'denim') { // jacket with lapels over a white tee, orange stitching
+        g.fillStyle = '#f7f4f0'; g.beginPath(); g.moveTo(262, 668); g.quadraticCurveTo(300, 712, 338, 668); g.lineTo(326, 720); g.lineTo(274, 720); g.closePath(); g.fill();
+        g.fillStyle = rgba(col, 1, -18);
+        [-1, 1].forEach(s => { g.beginPath(); g.moveTo(300 + s * 40, 666); g.lineTo(300 + s * 70, 672); g.lineTo(300 + s * 34, 720); g.lineTo(300 + s * 24, 720); g.closePath(); g.fill(); });
+        g.strokeStyle = 'rgba(230,150,70,0.85)'; g.lineWidth = 1.2; g.setLineDash([3, 3]);
+        [-1, 1].forEach(s => { g.beginPath(); g.moveTo(300 + s * 64, 676); g.lineTo(300 + s * 32, 718); g.moveTo(300 + s * 150, 690); g.lineTo(300 + s * 150, 720); g.stroke(); });
+        g.setLineDash([]);
+      } else if (k === 'sailor') { // square navy collar with white stripes + red bow
+        g.fillStyle = '#26365f';
+        [-1, 1].forEach(s => { g.beginPath(); g.moveTo(300 + s * 40, 668); g.lineTo(300 + s * 130, 674); g.lineTo(300 + s * 140, 720); g.lineTo(300, 720); g.lineTo(300, 704); g.closePath(); g.fill(); });
+        g.strokeStyle = '#ffffff'; g.lineWidth = 2.5;
+        [-1, 1].forEach(s => { g.beginPath(); g.moveTo(300 + s * 46, 676); g.lineTo(300 + s * 122, 680); g.lineTo(300 + s * 130, 720); g.stroke(); });
+        g.fillStyle = '#e04a5a'; g.beginPath(); g.moveTo(300, 706); g.lineTo(282, 696); g.lineTo(282, 716); g.closePath(); g.moveTo(300, 706); g.lineTo(318, 696); g.lineTo(318, 716); g.closePath(); g.fill();
+        g.beginPath(); g.arc(300, 706, 4.5, 0, Math.PI * 2); g.fill();
+      } else if (k === 'sport') { // track jacket: stand collar, zipper, side stripes
+        g.fillStyle = rgba(col, 1, -16); g.beginPath(); g.moveTo(252, 668); g.quadraticCurveTo(300, 676, 348, 668); g.lineTo(350, 684); g.quadraticCurveTo(300, 692, 250, 684); g.closePath(); g.fill();
+        g.strokeStyle = '#d9d9e3'; g.lineWidth = 3; g.beginPath(); g.moveTo(300, 676); g.lineTo(300, 720); g.stroke();
+        g.fillStyle = '#c0c0cc'; g.fillRect(296, 684, 8, 10);
+        g.strokeStyle = '#ffffff'; g.lineWidth = 4; [-1, 1].forEach(s => { g.beginPath(); g.moveTo(300 + s * 200, 700); g.lineTo(300 + s * 280, 712); g.stroke(); });
+      } else if (k === 'cardigan') { // V-neck knit with buttons and ribbing
+        g.strokeStyle = rgba(col, 0.9, -28); g.lineWidth = 6;
+        g.beginPath(); g.moveTo(264, 668); g.lineTo(300, 720); g.lineTo(336, 668); g.stroke();
+        g.fillStyle = '#fff6e8'; [700, 714].forEach(y => { g.beginPath(); g.arc(300 + (720 - y) * 0.02, y, 3, 0, Math.PI * 2); g.fill(); });
+        g.strokeStyle = rgba(col, 0.35, -30); g.lineWidth = 1;
+        for (let x = 12; x < 600; x += 10) { g.beginPath(); g.moveTo(x, 690); g.lineTo(x, 720); g.stroke(); }
       }
       g.restore();
+      if (k === 'dress') { g.strokeStyle = shade(col, -10); g.lineWidth = 6; g.beginPath(); g.moveTo(212, 676); g.lineTo(232, 640); g.moveTo(388, 676); g.lineTo(368, 640); g.stroke(); }
       if (k === 'cami') { g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(198, 690); g.lineTo(222, 650); g.moveTo(402, 690); g.lineTo(378, 650); g.stroke(); }
     }
     if (acc && acc.value) {
@@ -901,6 +1050,29 @@ SA.Face = (function () {
       } else if (k === 'choker') {
         g.fillStyle = '#3a2a40'; g.beginPath(); g.moveTo(250, 600); g.quadraticCurveTo(300, 614, 350, 600); g.lineTo(351, 614); g.quadraticCurveTo(300, 628, 249, 614); g.closePath(); g.fill();
         heart(g, 300, 630, 12, '#ff6f9c');
+      } else if (k === 'pendant' || k === 'layers') { // fine gold chain(s) with a drop
+        const chain = (dy, drop) => {
+          g.strokeStyle = '#d9a93c'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(246, 640); g.quadraticCurveTo(300, 690 + dy * 2, 354, 640); g.stroke();
+          if (drop) { const y = 665 + dy; const pg = g.createRadialGradient(298, y + 4, 1, 300, y + 6, 8); pg.addColorStop(0, '#fff2c0'); pg.addColorStop(1, '#c99228');
+            g.fillStyle = pg; g.beginPath(); g.moveTo(300, y); g.quadraticCurveTo(308, y + 8, 300, y + 15); g.quadraticCurveTo(292, y + 8, 300, y); g.fill(); }
+        };
+        chain(0, true); if (k === 'layers') { chain(12, false); chain(22, true); }
+      } else if (k === 'scarf') { // silk neck scarf tied at the side
+        g.fillStyle = '#e86f8a'; g.beginPath(); g.moveTo(246, 612); g.quadraticCurveTo(300, 636, 354, 612); g.lineTo(356, 632); g.quadraticCurveTo(300, 656, 244, 632); g.closePath(); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.7)'; for (let x = 256; x < 350; x += 14) { g.beginPath(); g.arc(x, 626 + Math.sin((x - 246) / 34) * 4, 2.2, 0, Math.PI * 2); g.fill(); }
+        g.fillStyle = '#d65577'; g.beginPath(); g.moveTo(336, 628); g.lineTo(366, 668); g.lineTo(348, 672); g.closePath(); g.moveTo(340, 628); g.lineTo(380, 650); g.lineTo(372, 664); g.closePath(); g.fill();
+        g.beginPath(); g.arc(340, 630, 9, 0, Math.PI * 2); g.fill();
+      } else if (k === 'flower') { // hair flower by the temple
+        flower(g, 300 + cw - 18, 300, 20, '#ff8fb1'); flower(g, 300 + cw + 8, 326, 13, '#ffffff');
+        g.fillStyle = '#6fbf73'; g.beginPath(); g.ellipse(300 + cw - 40, 316, 14, 5, -0.6, 0, 6.28); g.fill();
+      } else if (k === 'drops' || k === 'studs') {
+        [-1, 1].forEach(s => {
+          const x = 300 + s * (cw + 4), y = 462;
+          if (k === 'studs') { star(g, x, y, 6, '#ffffff'); g.fillStyle = 'rgba(190,220,255,0.9)'; g.beginPath(); g.arc(x, y, 3, 0, 6.28); g.fill(); return; }
+          g.strokeStyle = '#d9a93c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 18); g.stroke();
+          const pg = g.createRadialGradient(x - 2, y + 22, 1, x, y + 24, 8); pg.addColorStop(0, '#ffffff'); pg.addColorStop(1, '#e2d6c8');
+          g.fillStyle = pg; g.beginPath(); g.arc(x, y + 25, 7, 0, 6.28); g.fill();
+        });
       } else if (k === 'hoops' || k === 'stars') {
         [-1, 1].forEach(s => {
           const x = 300 + s * (cw + 4), y = 458;

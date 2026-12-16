@@ -81,7 +81,8 @@ window.SA = window.SA || {};
     document.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('gesturestart', (e) => e.preventDefault());
     document.addEventListener('dblclick', (e) => e.preventDefault());
-    document.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    // block page scroll / rubber-band, but let panels with long lists (shop, settings) scroll
+    document.addEventListener('touchmove', (e) => { if (e.cancelable && !(e.target.closest && e.target.closest('.sheet-panel'))) e.preventDefault(); }, { passive: false });
 
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;

@@ -7,6 +7,15 @@ SA.SDK = (function () {
   const LS_KEY = 'skincare_asmr_dev_save';
   let loaded = false;
 
+  function devAd(rewarded) {
+    return new Promise((res) => {
+      const d = document.createElement('div'); d.className = 'dev-ad';
+      d.innerHTML = '<div><b>TEST AD</b><small>' + (rewarded ? 'rewarded' : 'interstitial') + ' · ytgame.ads in Playables</small><i></i></div>';
+      document.body.appendChild(d);
+      setTimeout(() => { d.remove(); res(true); }, 1600);
+    });
+  }
+
   function safe(fn, fallback) {
     try { return fn(); } catch (e) { console.warn('[sdk]', e); return fallback; }
   }
@@ -37,6 +46,28 @@ SA.SDK = (function () {
       loaded = true;
       // Dev fallback only (outside Playables)
       try { return localStorage.getItem(LS_KEY) || ''; } catch (e) { return ''; }
+    },
+
+    // Ads go only through ytgame.ads. Rewarded ads are opt-in (called from a button the player pressed).
+    // Audio is paused for the ad; outside Playables a short placeholder stands in so the flow can be tested.
+    adBusy: false,
+    async rewarded(rewardId) {
+      if (this.adBusy) return false;
+      this.adBusy = true; SA.Audio.pause();
+      let ok = false;
+      try {
+        if (inPlayables()) ok = (await yt().ads.requestRewardedAd(rewardId)) === true;
+        else ok = await devAd(true);
+      } catch (e) { console.warn('[sdk] rewarded ad failed', e); ok = false; }
+      this.adBusy = false; if (!SA.paused) SA.Audio.resume();
+      return ok;
+    },
+    // no reward is ever tied to an interstitial; may not be shown at all
+    async interstitial() {
+      if (this.adBusy || !inPlayables()) return;
+      this.adBusy = true; SA.Audio.pause();
+      try { await yt().ads.requestInterstitialAd(); } catch (e) { console.warn('[sdk] interstitial failed', e); }
+      this.adBusy = false; if (!SA.paused) SA.Audio.resume();
     },
 
     async save(str) {

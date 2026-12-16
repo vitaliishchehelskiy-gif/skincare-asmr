@@ -45,3 +45,15 @@ Play online: https://vitaliishchehelskiy-gif.github.io/skincare-asmr/
 - `saveData` is refused until `loadData` has succeeded, so a failed load never wipes the cloud save. localStorage is used only outside Playables (dev and GitHub Pages).
 - The last level's finale says there is no more content yet.
 - At most 6 face arts stay cached (each is about 7 MB of canvas), which keeps iPhone memory in check.
+
+## Ads (monetization)
+
+- Ads go only through `ytgame.ads` (`js/sdk.js`); outside Playables a 1.6 s "TEST AD" placeholder grants the reward so the flow can be tested.
+- Rewarded ads are opt-in, always behind a button the player pressed, and never block progress (every prompt also offers a free path or "Later"):
+  - finale: "x2" level coins;
+  - gift chest: open now instead of waiting for the timer;
+  - step skip: free for an ad, or pay coins;
+  - shop / level unlock: +25 coins when the player is short.
+- Interstitials (`requestInterstitialAd`) only at a natural break: leaving a finished level, every 3rd time. No reward is tied to them.
+- Audio is paused during an ad and resumed afterwards (unless the game was paused by YouTube).
+- Ads must be enabled for the game in the Playables Developer Portal; until then `ytgame.ads` returns no ad and the game just shows "Ad is not available right now".

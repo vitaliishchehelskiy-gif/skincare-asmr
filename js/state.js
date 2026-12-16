@@ -10,7 +10,7 @@ SA.State = (function () {
       coins: C.startCoins,
       levels: {},              // id -> { unlocked, stars }
       owned: C.style.filter(s => s.cost === 0).map(s => s.id),
-      look: { lips: 'lips_none', blush: 'blush_none', shadow: 'shadow_none', sticker: 'st_none', hairdo: 'hd_none', top: 'top_none', acc: 'acc_none' },
+      look: { lips: 'lips_none', blush: 'blush_none', shadow: 'shadow_none', liner: 'liner_none', lashes: 'lash_none', glow: 'glow_none', sticker: 'st_none', hairdo: 'hd_none', top: 'top_none', acc: 'acc_none' },
       seenSteps: {},           // step type -> true (hint hand shown once)
       chest: C.economy.chestFirst,
       settings: { sfx: 1, music: 1, gfx: 'high', offset: true, lang: null },
