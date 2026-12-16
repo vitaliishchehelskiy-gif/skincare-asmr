@@ -6,7 +6,7 @@
   <title>Skincare ASMR</title>
   <!-- YouTube Playables SDK: must load before game code. Game works without it (dev fallback). -->
   <script src="https://www.youtube.com/game_api/v1"></script>
-  <link rel="stylesheet" href="css/style.css?v=6">
+  <link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body>
   <canvas id="cv"></canvas>
@@ -20,7 +20,6 @@
 
     <!-- Main menu -->
     <section id="menu" class="screen hidden">
-      <button class="ibtn tl" data-act="sound" aria-label="sound"></button>
       <button class="ibtn tr" data-act="settings" aria-label="settings"></button>
       <button class="chest menu-chest hidden" data-act="chest"><span class="chest-ico"></span><b class="chest-lbl"></b></button>
       <div class="menu-head">
@@ -51,7 +50,7 @@
         <button class="stylebtn hidden" data-act="style"><span class="bow-ico"></span><b data-t="style">Style</b></button>
         <button class="skipbtn hidden" data-act="skip"><span class="skip-ico"></span><b data-t="skip">Skip</b></button>
       </div>
-      <button class="ibtn br" data-act="sound" aria-label="sound"></button>
+      <button class="ibtn br" data-act="settings" aria-label="settings"></button>
       <div class="hud-top">
         <div class="pills">
           <div class="pill stars"><span class="star-ico"></span><b class="star-val">0/15</b></div>
@@ -96,6 +95,7 @@
           <figure><div class="ba-img" id="baAfter"></div><figcaption data-t="after">After</figcaption></figure>
         </div>
         <div class="big-stars"></div>
+        <div class="finale-end hidden" data-t="allDone">That was the last client, every level is done! New ones are on the way.</div>
         <div class="finale-coins"><span class="coin-ico"></span><b id="finCoins">+0</b></div>
         <div class="finale-btns">
           <button class="btn" data-act="replay"><b data-t="replay">Replay</b></button>
@@ -117,16 +117,16 @@
     <div id="toast"></div>
   </div>
 
-  <script src="js/config.js?v=6"></script>
-  <script src="js/levels.js?v=6"></script>
-  <script src="js/i18n.js?v=6"></script>
-  <script src="js/sdk.js?v=6"></script>
-  <script src="js/state.js?v=6"></script>
-  <script src="js/audio.js?v=6"></script>
-  <script src="js/face.js?v=6"></script>
-  <script src="js/fx.js?v=6"></script>
-  <script src="js/game.js?v=6"></script>
-  <script src="js/ui.js?v=6"></script>
-  <script src="js/main.js?v=6"></script>
+  <script src="js/config.js?v=7"></script>
+  <script src="js/levels.js?v=7"></script>
+  <script src="js/i18n.js?v=7"></script>
+  <script src="js/sdk.js?v=7"></script>
+  <script src="js/state.js?v=7"></script>
+  <script src="js/audio.js?v=7"></script>
+  <script src="js/face.js?v=7"></script>
+  <script src="js/fx.js?v=7"></script>
+  <script src="js/game.js?v=7"></script>
+  <script src="js/ui.js?v=7"></script>
+  <script src="js/main.js?v=7"></script>
 </body>
 </html>

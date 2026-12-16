@@ -13,7 +13,7 @@ SA.State = (function () {
       look: { lips: 'lips_none', blush: 'blush_none', shadow: 'shadow_none', sticker: 'st_none', hairdo: 'hd_none', top: 'top_none', acc: 'acc_none' },
       seenSteps: {},           // step type -> true (hint hand shown once)
       chest: C.economy.chestFirst,
-      settings: { sound: true, music: true, offset: true, lang: null },
+      settings: { sfx: 1, music: 1, gfx: 'high', offset: true, lang: null },
     };
   }
 
@@ -27,6 +27,11 @@ SA.State = (function () {
       const lv = {};
       for (const k in d.levels) lv[String(k * 2 - 1)] = d.levels[k];
       d.levels = lv;
+    }
+    // older saves had on/off sound & music: turn them into volumes
+    if (d.settings) {
+      if (typeof d.settings.sound === 'boolean') { d.settings.sfx = d.settings.sound ? 1 : 0; delete d.settings.sound; }
+      if (typeof d.settings.music === 'boolean') d.settings.music = d.settings.music ? 1 : 0;
     }
     if (Array.isArray(d.owned)) f.owned.forEach(id => { if (!d.owned.includes(id)) d.owned.push(id); });
     return Object.assign(f, d, {

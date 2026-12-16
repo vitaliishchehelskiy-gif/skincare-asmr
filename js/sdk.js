@@ -5,6 +5,7 @@ SA.SDK = (function () {
   const yt = () => (typeof window.ytgame !== 'undefined' ? window.ytgame : null);
   const inPlayables = () => !!(yt() && yt().IN_PLAYABLES_ENV);
   const LS_KEY = 'skincare_asmr_dev_save';
+  let loaded = false;
 
   function safe(fn, fallback) {
     try { return fn(); } catch (e) { console.warn('[sdk]', e); return fallback; }
@@ -26,18 +27,20 @@ SA.SDK = (function () {
       try {
         if (yt()) return await yt().system.getLanguage();
       } catch (e) { /* ignore */ }
-      return navigator.language || 'en';
+      return 'en';
     },
 
     async load() {
       try {
-        if (inPlayables()) return await yt().game.loadData();
+        if (inPlayables()) { const d = await yt().game.loadData(); loaded = true; return d; }
       } catch (e) { console.warn('[sdk] loadData failed', e); return ''; }
+      loaded = true;
       // Dev fallback only (outside Playables)
       try { return localStorage.getItem(LS_KEY) || ''; } catch (e) { return ''; }
     },
 
     async save(str) {
+      if (!loaded) return false; // saveData before a successful loadData would wipe the cloud save
       try {
         if (inPlayables()) { await yt().game.saveData(str); return true; }
       } catch (e) { console.warn('[sdk] saveData failed', e); return false; }

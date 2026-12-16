@@ -6,8 +6,16 @@ window.SA = window.SA || {};
   let w = 0, h = 0, dpr = 1, last = 0, rafId = 0, menuBg = null, firstFrameSent = false;
   SA.paused = false;
 
+  const GFX = { low: { dpr: 1, fx: 0.35 }, mid: { dpr: 1.5, fx: 0.7 }, high: { dpr: 2, fx: 1 } };
+  SA.applyGfx = function () {
+    const q = GFX[SA.State.data.settings.gfx] || GFX.high;
+    SA.FX.setDensity(q.fx);
+    if (w) resize();
+  };
+
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const q = GFX[SA.State.data.settings.gfx] || GFX.high;
+    dpr = Math.min(q.dpr, window.devicePixelRatio || 1);
     w = window.innerWidth; h = window.innerHeight;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     menuBg = SA.FX.dreamy(Math.ceil(w), Math.ceil(h));
@@ -34,8 +42,7 @@ window.SA = window.SA || {};
     }
     if (!firstFrameSent && SA.UI.screen === 'menu') {
       firstFrameSent = true;
-      SA.SDK.firstFrameReady();
-      requestAnimationFrame(() => SA.SDK.gameReady());
+      requestAnimationFrame(() => SA.SDK.gameReady()); // menu is up and interactive
     }
   }
 
@@ -78,17 +85,15 @@ window.SA = window.SA || {};
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       switch (e.code) {
-        case 'Escape': case 'KeyP':
-          if (!document.getElementById('modal').classList.contains('hidden')) SA.UI.closeModal();
-          else SA.UI.openPause();
-          break;
-        case 'KeyM': SA.Audio.unlock(); SA.UI.toggleSound(); break;
+        case 'Escape': SA.UI.escape(); break; // no preventDefault on Esc (Playables rule)
+        case 'KeyP': SA.UI.openPause(); break;
         case 'Space': case 'Enter': SA.UI.confirmPrimary(); e.preventDefault(); break;
       }
     });
   }
 
   async function boot() {
+    SA.SDK.firstFrameReady(); // the loading screen is on screen
     SA.UI.setLoad(0.15);
     await SA.State.load();
     SA.UI.setLoad(0.5);
@@ -98,13 +103,11 @@ window.SA = window.SA || {};
     SA.lang = SA.I18N[lang] ? lang : 'en';
 
     SA.UI.init();
-    SA.Audio.setSound(S.sound); SA.Audio.setMusic(S.music);
+    SA.Audio.setSfx(S.sfx); SA.Audio.setMusic(S.music);
+    SA.applyGfx();
     SA.Audio.setPlatform(SA.SDK.isAudioEnabled());
     SA.SDK.onAudioEnabledChange((on) => SA.Audio.setPlatform(on));
     SA.SDK.onPause(pause); SA.SDK.onResume(resume);
-    if (!SA.SDK.inPlayables()) {
-      document.addEventListener('visibilitychange', () => (document.hidden ? pause() : resume()));
-    }
     window.addEventListener('beforeunload', () => SA.State.save(true));
 
     resize();

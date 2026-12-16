@@ -3,11 +3,13 @@ window.SA = window.SA || {};
 
 SA.FX = (function () {
   const N = 400, pool = [];
+  let density = 1; // graphics setting: share of particles actually spawned
   for (let i = 0; i < N; i++) pool.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, size: 1, type: 0, color: '#fff', rot: 0, vr: 0 });
   const T = { bubble: 0, drop: 1, sparkle: 2, confetti: 3 };
   const CONF = ['#ff8fb1', '#b99be6', '#ffd34d', '#8fd3c7', '#ffffff', '#ff9e7a'];
 
   function spawn(type, x, y, vx, vy, life, size, color) {
+    if (density < 1 && Math.random() > density) return null;
     for (let i = 0; i < N; i++) {
       const p = pool[i];
       if (p.on) continue;
@@ -221,7 +223,7 @@ SA.FX = (function () {
     for (let x = (w / 2) % ts; x < w; x += ts) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
     for (let y = 0; y < h; y += ts) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
     // round mirror
-    const cx = rect.x + 300 * rect.s, cy = rect.y + 390 * rect.s, R = Math.min(w * 0.48, 340 * rect.s);
+    const cx = rect.x + 300 * rect.s, cy = rect.y + 390 * rect.s, R = Math.min(w * 0.5 - 26, 340 * rect.s); // ring + bulbs stay on screen on narrow phones
     const mg = g.createRadialGradient(cx - R * 0.3, cy - R * 0.4, R * 0.1, cx, cy, R);
     mg.addColorStop(0, '#ffffff'); mg.addColorStop(1, '#dfeaf6');
     g.fillStyle = '#f2c46d'; g.beginPath(); g.arc(cx, cy, R + 16, 0, 6.28); g.fill();
@@ -270,5 +272,5 @@ SA.FX = (function () {
     return c;
   }
 
-  return { spawn, burst, confetti, update, render, clear, drawTool, vanity, dreamy };
+  return { setDensity(d) { density = d; }, spawn, burst, confetti, update, render, clear, drawTool, vanity, dreamy };
 })();

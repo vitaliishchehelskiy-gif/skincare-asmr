@@ -915,14 +915,24 @@ SA.Game = (function () {
   G.setPreviewLook = function (look) { previewLook = look; };
   G.styleDone = function () { if (def && def.cats) def.cats.forEach(c => { applied[c] = true; }); previewLook = null; SA.UI.openStyle(false); nextStep(); };
   G.inStyleStep = () => G.phase === 'style';
-  const artCache = {};
+  // each face art holds four 600x720 canvases (~7 MB): keep only a few, or 60 levels exhaust iPhone canvas memory
+  const artCache = new Map(), ART_KEEP = 6;
   // hairstyle / outfit only show on levels that have that step
   function lookFor(lv, look) {
     const out = Object.assign({}, look), has = (c) => lv.steps.some(s => (C.steps[s].cats || []).includes(c));
     ['hairdo', 'top', 'acc'].forEach(c => { if (!has(c)) out[c] = null; });
     return out;
   }
-  function artFor(lv) { return artCache[lv.id] || (artCache[lv.id] = SA.Face.build(lv.character)); }
+  function artFor(lv) {
+    let a = artCache.get(lv.id);
+    if (a) { artCache.delete(lv.id); artCache.set(lv.id, a); return a; }
+    a = SA.Face.build(lv.character); artCache.set(lv.id, a);
+    for (const [id, old] of artCache) {
+      if (artCache.size <= ART_KEEP) break;
+      if (old !== art) artCache.delete(id); // never drop the face being played
+    }
+    return a;
+  }
   G.thumbFor = function (levelId, look, size) {
     const lv = C.levels.find(l => l.id === levelId);
     return SA.Face.thumbnail(artFor(lv), size || 150, null, look && lookFor(lv, look));

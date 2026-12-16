@@ -15,8 +15,8 @@ Play online: https://vitaliishchehelskiy-gif.github.io/skincare-asmr/
 | `js/face.js` | Procedural semi-realistic characters built from per-client features (`character.f` in config), headbands, makeup |
 | `js/fx.js` | Particle pool, tools, backgrounds |
 | `js/game.js` | Step Engine: brush steps on a 100×120 grid (erase / lather / paint) plus tap, trace (gua sha), pluck, place (cucumbers/patches), peel; dirt types; Gentle meter; client moods and speech bubbles |
-| `js/ui.js` | DOM UI: menu, HUD, style shop, finale, modals, settings |
-| `js/main.js` | Boot, rAF loop with deltaTime, Pointer Events, keyboard (Esc/P, M, Space) |
+| `js/ui.js` | DOM UI: menu, HUD, style shop, finale, modals, settings (effects and music volume, graphics low/medium/high, tool offset, language) |
+| `js/main.js` | Boot, rAF loop with deltaTime, graphics presets, Pointer Events, keyboard (Esc closes the top dialog or pauses, P, Space/Enter) |
 
 ## Deviations from the spec
 - Plain Canvas 2D instead of Phaser/PixiJS: the game needs only a 2D canvas and this keeps the build at ~100 KB.
@@ -35,3 +35,13 @@ Play online: https://vitaliishchehelskiy-gif.github.io/skincare-asmr/
 - Gentle meter: on brush and trace steps 3 stars need ≥70% smooth (not rushed) movement.
 - Live mouth (smile / wince / neutral) and speech bubbles react to the player.
 - Visuals: dreamy menu with soap bubbles, mirror-shaped level cards, a vanity mirror with bulbs, headbands (bow, frog, cloud, bear, towel).
+
+## Playables compliance notes
+
+- No in-game master mute: YouTube's mute (`isAudioEnabled` / `onAudioEnabledChange`) silences the master bus; the in-game sliders only set effects and music volume.
+- Pause and resume come only from `onPause` / `onResume`; there is no Page Visibility listener.
+- Language comes from `getLanguage` (falls back to English, never `navigator.language`).
+- `firstFrameReady` fires with the loading screen and `gameReady` once the menu is interactive.
+- `saveData` is refused until `loadData` has succeeded, so a failed load never wipes the cloud save. localStorage is used only outside Playables (dev and GitHub Pages).
+- The last level's finale says there is no more content yet.
+- At most 6 face arts stay cached (each is about 7 MB of canvas), which keeps iPhone memory in check.

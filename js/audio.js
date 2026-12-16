@@ -3,7 +3,7 @@ window.SA = window.SA || {};
 
 SA.Audio = (function () {
   let ctx = null, master, sfx, music, voice = null, buffers = {};
-  let platformOn = true, soundOn = true, musicOn = true;
+  let platformOn = true, sfxVol = 1, musVol = 1;
   let intensity = 0, popAcc = 0, nextChord = 0, chordIdx = 0;
 
   const PROFILES = {
@@ -50,8 +50,9 @@ SA.Audio = (function () {
   function applyGains() {
     if (!ctx) return;
     const t = ctx.currentTime;
-    master.gain.setTargetAtTime(platformOn && soundOn ? 1.2 : 0, t, 0.03);
-    music.gain.setTargetAtTime(musicOn ? 0.16 : 0, t, 0.3);
+    master.gain.setTargetAtTime(platformOn ? 1.2 : 0, t, 0.03); // YouTube mute wins over game sliders
+    sfx.gain.setTargetAtTime(sfxVol, t, 0.03);
+    music.gain.setTargetAtTime(0.16 * musVol, t, 0.3);
   }
 
   // iOS mutes WebAudio with the ringer switch. A looping silent <audio> tag started
@@ -201,8 +202,8 @@ SA.Audio = (function () {
     unlock, startTool, stopTool, setIntensity, update,
     get ready() { return !!ctx; },
     setPlatform(on) { platformOn = on !== false; applyGains(); },
-    setSound(on) { soundOn = on; applyGains(); },
-    setMusic(on) { musicOn = on; applyGains(); },
+    setSfx(v) { sfxVol = Math.max(0, Math.min(1, +v || 0)); applyGains(); },
+    setMusic(v) { musVol = Math.max(0, Math.min(1, +v || 0)); applyGains(); },
     pause() { if (ctx && ctx.state === 'running') ctx.suspend(); if (tag) { tag.pause(); tagOk = false; } },
     resume() { if (ctx && ctx.state !== 'running') ctx.resume(); unmuteTag(); },
     click() { blip(700, 0.12, 0.06); },

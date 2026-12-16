@@ -40,16 +40,11 @@ SA.UI = (function () {
   function setBtnIcons() {
     const map = { pause: 'pause', back: 'back', settings: 'gear', help: 'help', prevset: 'prev', nextset: 'next' };
     $$('.ibtn').forEach(b => { const a = b.dataset.act; if (map[a]) b.innerHTML = ico(map[a]); });
-    refreshSoundIcons();
     $$('.coins').forEach(p => { p.querySelector('.coin-ico').className = 'coin-ico'; });
     $$('.chest-ico').forEach(e => e.className = 'chest-ico');
     $$('.star-ico').forEach(e => e.className = 'star-ico');
     $('.bow-ico').className = 'bow-ico'; $('.skip-ico').className = 'skip-ico';
     $('.play-ico').className = 'play-ico';
-  }
-  function refreshSoundIcons() {
-    const on = SA.State.data.settings.sound;
-    $$('.ibtn[data-act=sound]').forEach(b => b.innerHTML = ico(on ? 'soundOn' : 'soundOff'));
   }
 
   // ---------- generic ----------
@@ -320,7 +315,9 @@ SA.UI = (function () {
     let s = ''; for (let k = 0; k < 3; k++) s += ico('star', k < d.stars ? 'on' : '');
     $('.big-stars').innerHTML = s;
     $('#finCoins').textContent = '+' + d.coins;
-    $('[data-act=next]').classList.toggle('hidden', !C.levels.find(l => l.id === d.levelId + 1));
+    const last = !C.levels.find(l => l.id === d.levelId + 1);
+    $('[data-act=next]').classList.toggle('hidden', last);
+    $('.finale-end').classList.toggle('hidden', !last);
     U.refreshCoins();
     setTimeout(() => { $('#finale').classList.remove('hidden'); }, 900);
   };
@@ -352,8 +349,19 @@ SA.UI = (function () {
       b.onclick = () => { SA.Audio.click(); toggle(); paint(); };
       paint(); r.append(l, b); body.appendChild(r);
     };
-    row(SA.t('sound'), () => S.sound, () => U.toggleSound());
-    row(SA.t('music'), () => S.music, () => { S.music = !S.music; SA.Audio.setMusic(S.music); SA.State.save(); });
+    const slider = (label, key, apply) => {
+      const r = document.createElement('label'); r.className = 'setrow';
+      const l = document.createElement('span'); l.textContent = label;
+      const i = document.createElement('input'); i.type = 'range'; i.min = 0; i.max = 100; i.step = 5; i.className = 'vol';
+      i.value = Math.round(S[key] * 100); i.setAttribute('aria-label', label);
+      i.oninput = () => { S[key] = i.value / 100; apply(S[key]); };
+      i.onchange = () => { SA.State.save(); SA.Audio.click(); };
+      r.append(l, i); body.appendChild(r);
+    };
+    slider(SA.t('sfxVol'), 'sfx', v => SA.Audio.setSfx(v));
+    slider(SA.t('musicVol'), 'music', v => SA.Audio.setMusic(v));
+    const Q = ['low', 'mid', 'high'];
+    row(SA.t('graphics'), () => SA.t('gfx_' + S.gfx), () => { S.gfx = Q[(Q.indexOf(S.gfx) + 1) % Q.length]; SA.applyGfx(); SA.State.save(); });
     row(SA.t('toolOffset'), () => S.offset, () => { S.offset = !S.offset; SA.State.save(); });
     row(SA.t('language'), () => SA.lang.toUpperCase(), () => {
       const langs = Object.keys(SA.I18N); SA.lang = langs[(langs.indexOf(SA.lang) + 1) % langs.length];
@@ -362,8 +370,12 @@ SA.UI = (function () {
     });
     U.modal(SA.t('settings'), body, [{ label: SA.t('close'), primary: true }]);
   };
-  U.toggleSound = function () {
-    const S = SA.State.data.settings; S.sound = !S.sound; SA.Audio.setSound(S.sound); SA.State.save(); refreshSoundIcons();
+  // Esc closes whatever sits on top; never preventDefault (Playables rule)
+  U.escape = function () {
+    if (!$('#modal').classList.contains('hidden')) U.closeModal();
+    else if (!$('#style').classList.contains('hidden')) closeStyle();
+    else if (!$('#finale').classList.contains('hidden')) { $('#finale').classList.add('hidden'); U.showMenu(); }
+    else U.openPause();
   };
 
   // ---------- chest ----------
@@ -396,7 +408,6 @@ SA.UI = (function () {
       const a = b.dataset.act;
       switch (a) {
         case 'play': SA.Audio.click(); U.startLevel(SA.State.nextPlayable()); break;
-        case 'sound': U.toggleSound(); SA.Audio.click(); break;
         case 'settings': SA.Audio.click(); U.openSettings(); break;
         case 'pause': U.openPause(); break;
         case 'back': SA.Audio.click(); U.showMenu(); break;
