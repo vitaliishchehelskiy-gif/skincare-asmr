@@ -100,7 +100,7 @@ SA.FX = (function () {
   // ---------- tools (drawn in screen space, contact point at 0,0, s = scale) ----------
   function drawTool(g, name, x, y, s, active, color) {
     g.save(); g.translate(x, y); g.scale(s, s);
-    g.shadowColor = 'rgba(80,40,80,0.25)'; g.shadowBlur = 18; g.shadowOffsetY = 8;
+    if (density > 0.5) { g.shadowColor = 'rgba(80,40,80,0.25)'; g.shadowBlur = 18; g.shadowOffsetY = 8; } // blur is costly on weak phones
     if (name === 'pad') {
       g.rotate(active ? 0.15 : 0);
       g.fillStyle = color || '#ffffff'; g.beginPath(); g.arc(0, 0, 54, 0, 6.28); g.fill();

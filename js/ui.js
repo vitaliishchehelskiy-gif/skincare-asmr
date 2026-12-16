@@ -319,7 +319,8 @@ SA.UI = (function () {
     $('[data-act=next]').classList.toggle('hidden', last);
     $('.finale-end').classList.toggle('hidden', !last);
     U.refreshCoins();
-    setTimeout(() => { $('#finale').classList.remove('hidden'); }, 900);
+    // shown after the confetti; skipped if the player already left the level
+    setTimeout(() => { if (finData === d && U.screen === 'hud' && SA.Game.phase === 'finale' && SA.Game.levelId() === d.levelId) $('#finale').classList.remove('hidden'); }, 900);
   };
   function finaleNext() {
     const L = C.levels.find(l => l.id === finData.levelId + 1);

@@ -15,8 +15,9 @@ window.SA = window.SA || {};
 
   function resize() {
     const q = GFX[SA.State.data.settings.gfx] || GFX.high;
-    dpr = Math.min(q.dpr, window.devicePixelRatio || 1);
-    w = window.innerWidth; h = window.innerHeight;
+    const nd = Math.min(q.dpr, window.devicePixelRatio || 1), nw = window.innerWidth, nh = window.innerHeight;
+    if (nw === w && nh === h && nd === dpr) return; // mobile browsers fire resize for no real change
+    dpr = nd; w = nw; h = nh;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     menuBg = SA.FX.dreamy(Math.ceil(w), Math.ceil(h));
     SA.Game.resize(w, h);
@@ -111,7 +112,8 @@ window.SA = window.SA || {};
     window.addEventListener('beforeunload', () => SA.State.save(true));
 
     resize();
-    window.addEventListener('resize', resize);
+    let rq = 0; // one rebuild per burst while the window is being dragged / rotated
+    window.addEventListener('resize', () => { if (!rq) rq = setTimeout(() => { rq = 0; resize(); }, 60); });
     bindInput();
     SA.UI.setLoad(1);
     SA.UI.showMenu();

@@ -28,7 +28,9 @@ SA.Game = (function () {
 
   // ---------- helpers ----------
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-  const ctxOf = (c) => c.getContext('2d');
+  // every write to a layer goes through ctxOf: it marks the layer non-empty and bumps its version
+  const ctxOf = (c) => { c._used = true; c._v = (c._v || 0) + 1; return c.getContext('2d'); };
+  function wipe(c) { c.getContext('2d').clearRect(0, 0, W, H); c._used = false; c._v = (c._v || 0) + 1; }
   const toTex = (sx, sy) => [(sx - rect.x) / rect.s, (sy - rect.y) / rect.s];
   const toScr = (tx, ty) => [rect.x + tx * rect.s, rect.y + ty * rect.s];
   const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
@@ -851,10 +853,10 @@ SA.Game = (function () {
   }
 
   function bake() {
-    if (def.layer && (def.type === 'erase' || def.absorb || def.type === 'peel')) ctxOf(layers[def.layer]).clearRect(0, 0, W, H);
+    if (def.layer && (def.type === 'erase' || def.absorb || def.type === 'peel')) wipe(layers[def.layer]);
     else if (fillCanvas) ctxOf(layers[def.layer]).drawImage(fillCanvas, 0, 0);
-    if (def.absorb) ctxOf(layers.burn).clearRect(0, 0, W, H);
-    if (def.tint) { art.lipTint = paintColor()[0]; ctxOf(layers[def.layer]).clearRect(0, 0, W, H); }
+    if (def.absorb) wipe(layers.burn);
+    if (def.tint) { art.lipTint = paintColor()[0]; wipe(layers[def.layer]); }
     fillCanvas = null;
     stepStars.push(st.stars);
     let coins = st.skipped ? 0 : C.economy.coinsPerStep[st.stars - 1];
@@ -961,9 +963,10 @@ SA.Game = (function () {
 
   G.resize = function (w, h) {
     view.w = w; view.h = h;
-    const top = Math.max(76, Math.min(130, h * 0.17)), bottom = Math.max(84, Math.min(140, h * 0.19));
+    const short = h < 500 && w > h; // phone in landscape: the HUD shrinks, give the face the room
+    const top = short ? 58 : Math.max(76, Math.min(130, h * 0.17)), bottom = short ? 70 : Math.max(84, Math.min(140, h * 0.19));
     const availH = Math.max(120, h - top - bottom);
-    const s = Math.min(availH / H, (w * 0.86) / W);
+    const s = Math.min(availH / H, (w * (w < h ? 0.94 : 0.86)) / W);
     rect.s = s; rect.x = (w - W * s) / 2; rect.y = top + (availH - H * s) / 2;
     bg = SA.FX.vanity(Math.ceil(w), Math.ceil(h), rect);
   };
@@ -1025,6 +1028,7 @@ SA.Game = (function () {
       const a = alpha || 1;
       const la = fading && ((def.layer === name && vanish) || (name === 'burn' && def.absorb)) ? 1 - fading : 1;
       const fin = fading && def.layer === name && fillCanvas ? fading : 0;
+      if (!layers[name]._used && !fin) return; // empty layer: nothing to draw
       if (comp) g.globalCompositeOperation = comp;
       if (HAIR_L[name]) { g.globalAlpha = a; g.drawImage(maskedHair(name, la, fin), 0, 0); }
       else {
@@ -1059,8 +1063,14 @@ SA.Game = (function () {
   };
 
   // hair layers are clipped to the hair silhouette at draw time
+  const hairCache = {};
   function maskedHair(name, la, fin) {
-    const s = scratch(), sg = ctxOf(s);
+    const key = layers[name]._v + '|' + la + '|' + fin + '|' + (fin ? fillCanvas._v : 0);
+    let hc = hairCache[name];
+    if (!hc) hc = hairCache[name] = { c: SA.Face.canvas(W, H), key: '', src: null, mask: null };
+    if (hc.key === key && hc.src === layers[name] && hc.mask === art.hairMask) return hc.c;
+    hc.key = key; hc.src = layers[name]; hc.mask = art.hairMask;
+    const s = hc.c, sg = s.getContext('2d');
     sg.globalCompositeOperation = 'source-over'; sg.clearRect(0, 0, W, H);
     sg.globalAlpha = la; sg.drawImage(layers[name], 0, 0);
     if (fin) { sg.globalAlpha = fin; sg.drawImage(fillCanvas, 0, 0); }
@@ -1117,6 +1127,7 @@ SA.Game = (function () {
   G.pointerDown = function (e, sx, sy) {
     if (!G.active || G.frozen || G.phase !== 'play' || !st || st.phase !== 'play') return false;
     if (e.pointerType === 'mouse' && e.button !== 0) return false;
+    if (e.isPrimary === false || (ptr.down && e.pointerId !== ptr.id)) return false; // a second finger never steals the stroke
     const edge = 24;
     if (e.pointerType !== 'mouse' && (sx < edge || sy < edge || sx > view.w - edge || sy > view.h - edge)) return false;
     const special = MECH[def.type];
