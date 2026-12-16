@@ -13,7 +13,8 @@ SA.Game = (function () {
   const HAIR_L = { hairWet: 1, hairFoam: 1, shine: 1 };
   // translucent paint layers: painted flat, shown at this alpha (no blotchy build-up)
   const LA = { shine: 0.3, hairWet: 0.5, found: 0.4, lidL: 0.62, cheekL: 0.34 };
-  let zones = {}, tangles = [], applied = {}, scratchC = null, hairOn = false;
+  let zones = {}, tangles = [], applied = {}, scratchC = null, hairOn = false, replay = false;
+  let wear = { top: null, acc: [], clip: false };
 
   const G = { active: false, frozen: false, phase: 'idle' };
   let L = null, art = null, layers = {}, spots = [], beforeThumb = null;
@@ -285,8 +286,8 @@ SA.Game = (function () {
     g.save(); SA.Face.clipArea(g, def.zone);
     if (def.type === 'lather') {
       g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(0, 0, W, H);
-      const hair = def.zone === 'hair';
-      for (let i = 0; i < (hair ? 1100 : 500); i++) bubbleDot(g, hair ? Math.random() * W : 130 + Math.random() * 340, hair ? 90 + Math.random() * 630 : 250 + Math.random() * 420, 10);
+      const hair = def.zone === 'hair', body = def.zone === 'body';
+      for (let i = 0; i < (hair ? 1100 : 500); i++) bubbleDot(g, hair || body ? Math.random() * W : 130 + Math.random() * 340, body ? 630 + Math.random() * 90 : hair ? 90 + Math.random() * 630 : 250 + Math.random() * 420, 10);
     } else { const [col, a] = paintColor(); g.fillStyle = hexA(col, LA[def.layer] ? 1 : a); g.fillRect(0, 0, W, H); }
     g.restore();
     return c;
@@ -547,6 +548,204 @@ SA.Game = (function () {
     },
   };
 
+  // ---------- salon chores: shelf sorting, drag-on clothes, jewelry ----------
+  const SHELF_Y = [214, 352, 490], CATS = ['skin', 'hair', 'makeup'];
+  const COSM = {
+    skin:   { col: '#6fcfa8', kinds: ['jar', 'tube', 'pump'] },
+    hair:   { col: '#7fb0ee', kinds: ['brush', 'spray', 'combk'] },
+    makeup: { col: '#f58fb2', kinds: ['lipstick', 'palette', 'mascara'] },
+  };
+  const KEEP = { place: 1, sort: 1, dress: 1, jewels: 1 }; // drawn while the step wraps up
+  const TOP_M = { sort: 1, dress: 1, jewels: 1 };
+  function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  // a cosmetic product standing on (x, y)
+  function drawCosm(g, kind, x, y, s, col) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.lineWidth = 2; g.strokeStyle = 'rgba(90,60,110,0.35)';
+    const body = (x0, y0, w, h, r, c) => { rr(g, x0, y0, w, h, r); g.fillStyle = c; g.fill(); g.stroke(); };
+    const gloss = (x0, y0, w, h) => { g.fillStyle = 'rgba(255,255,255,0.5)'; rr(g, x0, y0, w, h, w / 2); g.fill(); };
+    if (kind === 'jar') { body(-27, -36, 54, 36, 9, '#fff8fb'); body(-29, -50, 58, 16, 6, col); g.fillStyle = hexA(col, 0.45); rr(g, -17, -27, 34, 13, 4); g.fill(); }
+    else if (kind === 'tube') { body(-15, -74, 30, 54, 6, '#ffffff'); body(-11, -22, 22, 22, 5, col); g.fillStyle = col; g.fillRect(-15, -76, 30, 6); gloss(-10, -68, 5, 38); }
+    else if (kind === 'pump') { body(-19, -56, 38, 56, 11, hexA(col, 0.9)); body(-6, -68, 12, 12, 2, '#ffffff'); body(-4, -80, 22, 8, 3, '#ffffff'); gloss(-13, -50, 6, 36); }
+    else if (kind === 'brush') { body(-6, -42, 12, 42, 5, col); g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(0, -62, 21, 25, 0, 0, 6.28); g.fill(); g.stroke(); g.fillStyle = hexA(col, 0.8); for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(-10 + (i % 3) * 10, -74 + Math.floor(i / 3) * 12, 2.6, 0, 6.28); g.fill(); } }
+    else if (kind === 'spray') { body(-16, -58, 32, 58, 8, hexA(col, 0.9)); body(-10, -74, 20, 16, 4, '#ffffff'); g.fillStyle = '#ffffff'; g.fillRect(10, -70, 9, 5); gloss(-10, -52, 5, 40); }
+    else if (kind === 'combk') { g.rotate(-0.35); body(-34, -30, 68, 14, 5, col); g.strokeStyle = hexA(col, 1); g.lineWidth = 3; for (let x = -30; x <= 30; x += 6) { g.beginPath(); g.moveTo(x, -16); g.lineTo(x, -2); g.stroke(); } }
+    else if (kind === 'lipstick') { body(-13, -30, 26, 30, 4, '#e8c46a'); body(-10, -46, 20, 16, 3, '#3d2b45'); g.fillStyle = col; g.beginPath(); g.moveTo(-8, -46); g.lineTo(-8, -62); g.lineTo(8, -72); g.lineTo(8, -46); g.closePath(); g.fill(); g.stroke(); }
+    else if (kind === 'palette') { body(-34, -32, 68, 32, 7, '#4a3a55'); ['#f7c1d4', col, '#e8b84a', '#b48ce0'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(-22 + i * 15, -16, 6, 0, 6.28); g.fill(); }); }
+    else if (kind === 'mascara') { body(-8, -76, 16, 50, 6, col); body(-7, -28, 14, 28, 4, '#3d2b45'); gloss(-4, -70, 4, 30); }
+    g.restore();
+  }
+  function drawGarment(g, it, x, y, s) {
+    const col = it.value, k = it.kind;
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); g.arc(0, 0, 52, 0, 6.28); g.fill(); g.strokeStyle = '#ead6ee'; g.lineWidth = 3; g.stroke();
+    if (k === 'hoodie') { g.fillStyle = tone(col, -25, 1); g.beginPath(); g.ellipse(0, -30, 20, 12, 0, 0, 6.28); g.fill(); }
+    g.fillStyle = col; g.strokeStyle = 'rgba(90,60,110,0.4)'; g.lineWidth = 2; g.beginPath();
+    if (k === 'cami') { g.moveTo(-17, -22); g.quadraticCurveTo(0, -12, 17, -22); g.lineTo(24, 32); g.lineTo(-24, 32); g.closePath(); }
+    else { g.moveTo(-13, -30); g.quadraticCurveTo(0, -20, 13, -30); g.lineTo(36, -18); g.lineTo(30, 2); g.lineTo(22, -2); g.lineTo(22, 32); g.lineTo(-22, 32); g.lineTo(-22, -2); g.lineTo(-30, 2); g.lineTo(-36, -18); g.closePath(); }
+    g.fill(); g.stroke();
+    if (k === 'cami') { g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.moveTo(-14, -21); g.lineTo(-12, -36); g.moveTo(14, -21); g.lineTo(12, -36); g.stroke(); }
+    else if (k === 'sweater') { g.fillStyle = tone(col, -18, 1); g.fillRect(-12, -38, 24, 12); }
+    else if (k === 'kimono') { g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.beginPath(); g.moveTo(-12, -28); g.lineTo(4, 10); g.moveTo(12, -28); g.lineTo(-4, 10); g.stroke(); }
+    else if (k === 'hoodie') { g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.beginPath(); g.moveTo(-5, -24); g.lineTo(-6, -6); g.moveTo(5, -24); g.lineTo(6, -6); g.stroke(); }
+    else SA.Face.star(g, 0, 8, 8, '#ffffff');
+    g.restore();
+  }
+  function drawJewel(g, it, x, y, s) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); g.arc(0, 0, 46, 0, 6.28); g.fill(); g.strokeStyle = '#ead6ee'; g.lineWidth = 3; g.stroke();
+    if (it.id === 'acc_hoops') { g.strokeStyle = '#e8b84a'; g.lineWidth = 5; [-14, 14].forEach(dx => { g.beginPath(); g.arc(dx, 4, 13, 0, 6.28); g.stroke(); }); }
+    else if (it.id === 'acc_stars') { SA.Face.star(g, -14, 0, 12, '#ffd34d'); SA.Face.star(g, 14, 0, 12, '#ffd34d'); }
+    else if (it.id === 'acc_pearls') { for (let i = 0; i <= 8; i++) { const a = Math.PI * 0.15 + i * Math.PI * 0.7 / 8; g.fillStyle = '#f6efe6'; g.strokeStyle = '#d8cbbd'; g.lineWidth = 1; g.beginPath(); g.arc(Math.cos(a) * 26, Math.sin(a) * 26 - 12, 5.5, 0, 6.28); g.fill(); g.stroke(); } }
+    else if (it.id === 'acc_choker') { g.fillStyle = '#3a2a40'; rr(g, -28, -10, 56, 10, 4); g.fill(); SA.Face.heart(g, 0, 12, 12, '#ff6f9c'); }
+    else { SA.Face.flower(g, 12, -8, 13, '#fff3f8'); SA.Face.flower(g, -6, 6, 17, '#ff9cc2'); }
+    g.restore();
+  }
+  function dragDown(tx, ty, r) {
+    let best = null, bd = r;
+    st.items.forEach(i => { if (i.placed || i.gone) return; const q = dist(i.x, i.y, tx, ty); if (q < bd) { bd = q; best = i; } });
+    if (best) { st.grab = best; st.ox = best.x - tx; st.oy = best.y - ty; SA.Audio.click(); }
+  }
+  function dragMove(tx, ty) { if (st.grab) { st.grab.x = tx + st.ox; st.grab.y = ty + st.oy; } }
+  function homeItems(dt) {
+    st.items.forEach(i => {
+      if (i.shake > 0) i.shake -= dt;
+      if (i.placed || i.gone || i === st.grab) return;
+      i.x += (i.hx - i.x) * Math.min(1, dt * 9); i.y += (i.hy - i.y) * Math.min(1, dt * 9);
+    });
+  }
+  function wrongDrop(it) { it.shake = 0.45; SA.Audio.deny(); if (bubbleCd <= 0) say('rough'); }
+  function rightDrop(x, y) { SA.Audio.pick(); setMood('happy', 1); if (bubbleCd <= 0) say('good'); const [sx, sy] = toScr(x, y); SA.FX.burst(sx, sy, 12, 140); }
+  function fadeOut(g) { g.globalAlpha = st.phase === 'done' ? Math.max(0, 1 - st.ft / 0.6) : 1; }
+
+  Object.assign(MECH, {
+    sort: {
+      setup() {
+        const R = rng(L.id * 17 + 5), n = L.sortN || 6, items = [];
+        for (let i = 0; i < n; i++) { const cat = CATS[i % 3]; items.push({ cat, kind: COSM[cat].kinds[Math.floor(i / 3) % 3] }); }
+        for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [items[i], items[j]] = [items[j], items[i]]; }
+        const dx = 460 / (n - 1);
+        st.items = items.map((it, i) => Object.assign(it, { hx: 70 + i * dx, hy: 676 - (i % 2) * 26, placed: false, shake: 0 }));
+        st.items.forEach(i => { i.x = i.hx; i.y = i.hy; });
+        st.filled = [0, 0, 0]; st.grab = null; total = n;
+      },
+      down(tx, ty) { dragDown(tx, ty + 34, 52); },
+      move: dragMove,
+      up() {
+        const it = st.grab; st.grab = null; if (!it) return;
+        const si = SHELF_Y.findIndex(y => it.y > y - 130 && it.y < y + 34);
+        if (si < 0) return;
+        if (CATS[si] !== it.cat) { wrongDrop(it); return; }
+        const k = st.filled[si]++;
+        it.placed = true; it.x = 200 + k * 110; it.y = SHELF_Y[si]; doneCount++;
+        rightDrop(it.x, it.y - 34);
+      },
+      update: homeItems,
+      render(g) {
+        g.save(); fadeOut(g);
+        rr(g, 14, 40, 572, 668, 26);
+        const wg = g.createLinearGradient(0, 40, 0, 708); wg.addColorStop(0, '#fff6fb'); wg.addColorStop(1, '#f2e0ee');
+        g.fillStyle = wg; g.fill(); g.strokeStyle = '#e2c8e6'; g.lineWidth = 5; g.stroke();
+        SHELF_Y.forEach((y, i) => {
+          const c = COSM[CATS[i]];
+          g.fillStyle = hexA(c.col, 0.18); rr(g, 46, y - 124, 508, 120, 16); g.fill();
+          g.fillStyle = '#ffffff'; g.beginPath(); g.arc(98, y - 56, 36, 0, 6.28); g.fill(); g.strokeStyle = c.col; g.lineWidth = 4; g.stroke();
+          drawCosm(g, c.kinds[0], 98, y - 28, 0.6, c.col);
+          g.fillStyle = '#e6c29c'; rr(g, 36, y, 528, 16, 5); g.fill();
+          g.fillStyle = 'rgba(120,80,50,0.22)'; g.fillRect(42, y + 12, 516, 4);
+        });
+        g.fillStyle = '#ffffff'; rr(g, 26, 600, 548, 96, 18); g.fill(); g.strokeStyle = '#ead6ee'; g.lineWidth = 3; g.stroke();
+        st.items.filter(i => i !== st.grab).concat(st.grab ? [st.grab] : []).forEach(it => {
+          const sh = it.shake > 0 ? Math.sin(it.shake * 60) * 8 : 0;
+          drawCosm(g, it.kind, it.x + sh, it.y, it === st.grab ? 1.08 : 0.9, COSM[it.cat].col);
+        });
+        g.restore();
+      },
+      hint() {
+        const it = st.items.find(i => !i.placed); if (!it) return null;
+        const si = CATS.indexOf(it.cat), t = (st.t * 0.6) % 1, x1 = 200 + st.filled[si] * 110, y1 = SHELF_Y[si] - 34;
+        return [it.hx + (x1 - it.hx) * t, it.hy - 34 + (y1 - it.hy + 34) * t, 3];
+      },
+    },
+
+    dress: {
+      setup() {
+        const R = rng(L.id * 29 + 3), pool = C.style.filter(s => s.cat === 'top' && s.value);
+        for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+        st.items = pool.slice(0, 3).map((it, i) => { const [hx, hy] = [[66, 330], [534, 330], [66, 520]][i]; return { item: it, x: hx, y: hy, hx, hy, shake: 0 }; });
+        st.grab = null; total = 1;
+      },
+      down(tx, ty) { dragDown(tx, ty, 60); },
+      move: dragMove,
+      up() {
+        const it = st.grab; st.grab = null; if (!it) return;
+        if (it.y < 560 || Math.abs(it.x - 300) > 260) return;
+        wear.top = it.item.id; it.gone = true; doneCount = 1;
+        SA.Audio.swish(); rightDrop(300, 680); say('done');
+      },
+      update: homeItems,
+      render(g) {
+        g.save(); fadeOut(g);
+        if (!wear.top) { g.setLineDash([8, 10]); g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 4; g.beginPath(); g.ellipse(300, 688, 200, 34, 0, 0, 6.28); g.stroke(); g.setLineDash([]); }
+        st.items.forEach(i => { if (!i.gone) drawGarment(g, i.item, i.x, i.y, i === st.grab ? 1.1 : 1); });
+        g.restore();
+      },
+      hint() { if (wear.top) return null; const i = st.items[0], t = (st.t * 0.6) % 1; return [i.hx + (300 - i.hx) * t, i.hy + (680 - i.hy) * t, 3]; },
+    },
+
+    jewels: {
+      setup() {
+        const R = rng(L.id * 41 + 9), cw = art.geo.f.cheek;
+        st.slots = [{ type: 'ear', x: 300 - cw - 4, y: 474 }, { type: 'ear', x: 300 + cw + 4, y: 474 }, { type: 'neck', x: 300, y: 652 }];
+        st.items = [{ type: 'ear', id: R() < 0.5 ? 'acc_hoops' : 'acc_stars', hx: 66, hy: 330 }, { type: 'neck', id: R() < 0.5 ? 'acc_pearls' : 'acc_choker', hx: 534, hy: 420 }];
+        if (art.ch.band === 'none') { st.slots.push({ type: 'clip', x: 300 - cw * 0.55, y: 238 }); st.items.push({ type: 'clip', id: 'clip', hx: 66, hy: 520 }); }
+        st.items.forEach(i => { i.x = i.hx; i.y = i.hy; i.shake = 0; });
+        st.grab = null; total = st.items.length;
+      },
+      down(tx, ty) { dragDown(tx, ty, 56); },
+      move: dragMove,
+      up() {
+        const it = st.grab; st.grab = null; if (!it) return;
+        let best = null, bd = 80;
+        st.slots.forEach(s => { if (s.used) return; const q = dist(s.x, s.y, it.x, it.y); if (q < bd) { bd = q; best = s; } });
+        if (!best) return;
+        if (best.type !== it.type) { wrongDrop(it); return; }
+        st.slots.forEach(s => { if (s.type === it.type) s.used = true; });
+        it.placed = true; doneCount++;
+        if (it.type === 'clip') wear.clip = true; else wear.acc.push(it.id);
+        rightDrop(best.x, best.y);
+      },
+      update: homeItems,
+      render(g) {
+        g.save(); fadeOut(g);
+        st.slots.forEach(s => {
+          if (s.used) return;
+          g.setLineDash([6, 8]); g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 3; g.beginPath();
+          if (s.type === 'neck') g.ellipse(s.x, s.y, 66, 24, 0, 0, 6.28); else g.arc(s.x, s.y, s.type === 'clip' ? 32 : 22, 0, 6.28);
+          g.stroke(); g.setLineDash([]);
+        });
+        st.items.forEach(i => { if (i.placed) return; const sh = i.shake > 0 ? Math.sin(i.shake * 60) * 8 : 0; drawJewel(g, i, i.x + sh, i.y, i === st.grab ? 1.05 : 0.95); });
+        g.restore();
+      },
+      hint() {
+        const i = st.items.find(q => !q.placed); if (!i) return null;
+        const s = st.slots.find(q => !q.used && q.type === i.type), t = (st.t * 0.6) % 1;
+        return [i.hx + (s.x - i.hx) * t, i.hy + (s.y - i.hy) * t, 3];
+      },
+    },
+  });
+
+  // clothes and jewelry put on by drag steps (per level, on top of the style look)
+  function drawWear(g) {
+    if (wear.top) SA.Face.drawOutfit(g, { top: wear.top }, art);
+    wear.acc.forEach(id => SA.Face.drawOutfit(g, { acc: id }, art));
+  }
+  function drawClip(g) {
+    if (!wear.clip) return;
+    const x = 300 - art.geo.f.cheek * 0.55, y = 238;
+    SA.Face.flower(g, x + 24, y - 12, 13, '#fff3f8'); SA.Face.flower(g, x, y, 17, '#ff9cc2');
+  }
+
   // curling-iron lanes down both sides of the hair
   function curlPaths() {
     const f = art.geo.f, cw = f.cheek, h = f.hair;
@@ -637,7 +836,8 @@ SA.Game = (function () {
     if (def.tint) { art.lipTint = paintColor()[0]; ctxOf(layers[def.layer]).clearRect(0, 0, W, H); }
     fillCanvas = null;
     stepStars.push(st.stars);
-    const coins = st.skipped ? 0 : C.economy.coinsPerStep[st.stars - 1];
+    let coins = st.skipped ? 0 : C.economy.coinsPerStep[st.stars - 1];
+    if (replay) coins = Math.ceil(coins * C.economy.replayRate);
     coinsEarned += coins;
     if (coins) SA.State.addCoins(coins);
     SA.State.save();
@@ -662,7 +862,8 @@ SA.Game = (function () {
     setMood('happy', 999);
     const n = stepStars.length || 1;
     const stars = Math.max(1, Math.min(3, Math.round(stepStars.reduce((a, b) => a + b, 0) / n)));
-    const bonus = C.economy.levelBonus[stars - 1];
+    let bonus = C.economy.levelBonus[stars - 1];
+    if (replay) bonus = Math.ceil(bonus * C.economy.replayRate);
     SA.State.addCoins(bonus);
     const rec = SA.State.level(L.id);
     rec.stars = Math.max(rec.stars || 0, stars);
@@ -670,7 +871,8 @@ SA.Game = (function () {
     const ex = SA.Face.canvas(W, H), eg = ctxOf(ex);
     ['found', 'lidL', 'cheekL'].forEach(n => { eg.globalAlpha = LA[n]; eg.drawImage(layers[n], 0, 0); }); eg.globalAlpha = 1;
     if (hairOn && !SA.Face.isUp(SA.State.data.look, art)) { eg.globalAlpha = LA.shine; eg.drawImage(maskedHair('shine', 1, 0), 0, 0); eg.globalAlpha = 1; }
-    const after = SA.Face.thumbnail(art, 260, null, lookFor(L, SA.State.data.look), ex);
+    const ov = SA.Face.canvas(W, H), og = ctxOf(ov); drawWear(og); drawClip(og);
+    const after = SA.Face.thumbnail(art, 260, null, lookFor(L, SA.State.data.look), ex, ov);
     SA.Audio.levelDone();
     SA.FX.confetti(view.w, 90);
     say('done', 3);
@@ -687,7 +889,8 @@ SA.Game = (function () {
   G.start = function (levelId) {
     L = C.levels.find(l => l.id === levelId);
     art = artFor(L); art.lipTint = null;
-    SA.Face.use(art); zones = {}; applied = {};
+    SA.Face.use(art); zones = {}; applied = {}; wear = { top: null, acc: [], clip: false };
+    replay = SA.State.level(L.id).stars > 0;
     layers = {};
     ['dirt', 'foam', 'mask', 'glow', 'burn', 'found', 'lidL', 'cheekL', 'lipstick', 'hairWet', 'hairFoam', 'tangle', 'shine'].forEach(n => { layers[n] = SA.Face.canvas(W, H); });
     hairOn = !!L.tangle || L.steps.some(s => C.steps[s].zone === 'hair');
@@ -699,7 +902,7 @@ SA.Game = (function () {
     SA.FX.clear();
     tool.x = view.w * 0.62; tool.y = view.h * 0.7;
     setMood('wince', 2.5);
-    const [name, req] = SA.tClient(L.client);
+    const [name, req] = SA.tLevel(L);
     say(name + ': ' + req, 4.2, true);
     nextStep();
   };
@@ -769,7 +972,7 @@ SA.Game = (function () {
       if (st.ft >= 0.7) { bake(); st.phase = 'done'; st.ft = 0; }
     } else if (st.phase === 'done') {
       st.ft += dt;
-      if (st.ft >= (def.type === 'place' ? 1.1 : 0.6)) nextStep();
+      if (st.ft >= (KEEP[def.type] ? 1.1 : 0.6)) nextStep();
     }
   };
 
@@ -803,15 +1006,16 @@ SA.Game = (function () {
     const capFirst = art.ch.band === 'none'; // salon: the hair cap gets wet / foamy too
     if (capFirst) g.drawImage(art.top, 0, 0);
     if (hairOn && !upDo) { drawLayer('hairWet', null, LA.hairWet); drawLayer('tangle'); drawLayer('hairFoam'); drawLayer('shine', 'screen', LA.shine); }
-    if (G.phase === 'play' && st && MECH[def.type] && (st.phase !== 'done' || def.type === 'place')) MECH[def.type].render(g);
-    SA.Face.drawOutfit(g, dressed, art);
+    if (G.phase === 'play' && st && MECH[def.type] && (st.phase !== 'done' || KEEP[def.type]) && !TOP_M[def.type]) MECH[def.type].render(g);
+    SA.Face.drawOutfit(g, dressed, art); drawWear(g);
     if (st && st.blink && st.phase === 'play') {
       const a = 0.35 + 0.35 * Math.sin(st.t * 9);
       g.strokeStyle = 'rgba(255,255,255,' + a + ')'; g.lineWidth = 4;
       st.blink.forEach(i => { g.beginPath(); g.arc((i % GW + 0.5) * CS, (Math.floor(i / GW) + 0.5) * CS, 12, 0, 6.28); g.stroke(); });
     }
     if (!capFirst) g.drawImage(art.top, 0, 0);
-    SA.Face.drawHairdo(g, dressed, art);
+    SA.Face.drawHairdo(g, dressed, art); drawClip(g);
+    if (G.phase === 'play' && st && TOP_M[def.type]) MECH[def.type].render(g); // dragged items above hair; the shelf covers the mirror
     g.restore();
 
     if (G.phase === 'play' && st && st.phase === 'play' && !ptr.down && ((st.first && !st.touched) || st.idle >= C.step.blinkIdle)) drawHint(g);

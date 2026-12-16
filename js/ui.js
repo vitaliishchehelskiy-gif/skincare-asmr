@@ -129,7 +129,7 @@ SA.UI = (function () {
       el.className = 'card' + (rec.unlocked ? '' : ' locked') + (L.id === next ? ' next' : '');
       el.style.setProperty('--d', (-i * 0.45) + 's');
       let stars = ''; for (let k = 0; k < 3; k++) stars += ico('star', k < rec.stars ? 'on' : '');
-      el.innerHTML = '<div class="art"></div><div class="cname">' + SA.tClient(L.client)[0] + '</div><div class="row">' + stars + '</div><span class="num">' + L.id + '</span>';
+      el.innerHTML = '<div class="art"></div><div class="cname">' + SA.tLevel(L)[0] + '</div><div class="row">' + stars + '</div><span class="num">' + L.id + '</span>';
       const art = el.querySelector('.art');
       art.appendChild(SA.Game.thumbFor(L.id, rec.stars ? SA.State.data.look : null));
       if (!rec.unlocked) {

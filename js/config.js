@@ -3,7 +3,7 @@ window.SA = window.SA || {};
 
 SA.CONFIG = {
   saveVersion: 3,
-  startCoins: 50,
+  startCoins: 30,
 
   // Face texture space (all step logic works in these units)
   tex: { w: 600, h: 720 },
@@ -17,7 +17,7 @@ SA.CONFIG = {
     autoIdle: 5,            // s without progress
     blinkIdle: 3,           // s idle -> remaining cells blink + hint hand
     skipDelay: 8,           // s before Skip appears
-    skipCost: 30,
+    skipCost: 20,
     star2: 0.90,
     star3: 0.98,
     hitboxBonus: 1.3,
@@ -27,11 +27,12 @@ SA.CONFIG = {
   },
 
   economy: {
-    coinsPerStep: [10, 17, 25],     // by stars 1..3
-    levelBonus: [10, 25, 50],       // by level stars 1..3
+    coinsPerStep: [2, 4, 6],        // by stars 1..3
+    levelBonus: [5, 10, 20],        // by level stars 1..3
+    replayRate: 0.5,                // replaying a finished level pays half
     chestFirst: 60,                 // s of play time
     chestInterval: 180,
-    chestReward: [20, 40],
+    chestReward: [10, 20],
   },
 
   // Each level is a client with her own story, dirt type and routine.
@@ -146,6 +147,12 @@ SA.CONFIG = {
     blushOn:    { type: 'paint',  layer: 'cheekL',   zone: 'cheeks', tool: 'mbrush',   sound: 'mbrush', radius: 30, eyes: 'open',   par: 16, color: '#ff8fb1' },
     lipstick:   { type: 'paint',  layer: 'lipstick', zone: 'lips',   tool: 'lipstick', sound: 'serum',  radius: 11, eyes: 'open',   par: 18, color: '#e0577a', alpha: 0.85, tint: true },
     outfit:     { type: 'style', eyes: 'open', cats: ['top', 'acc'] },
+    // salon chores
+    sort:       { type: 'sort',   eyes: 'open', par: 30 },
+    dress:      { type: 'dress',  eyes: 'open', par: 12 },
+    jewels:     { type: 'jewels', eyes: 'open', par: 18 },
+    bodyFoam:   { type: 'lather', layer: 'foam', zone: 'body', tool: 'bottle', sound: 'foam',  radius: 56, eyes: 'closed', par: 20 },
+    bodyRinse:  { type: 'erase',  layer: 'foam', zone: 'body', tool: 'shower', sound: 'water', radius: 62, eyes: 'closed', par: 16 },
   },
 
   // Style shop: makeup & stickers (no external art).

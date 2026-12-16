@@ -6,7 +6,8 @@ Play online: https://vitaliishchehelskiy-gif.github.io/skincare-asmr/
 ## Structure
 | File | Role |
 | --- | --- |
-| `js/config.js` | Levels, steps, economy, style shop: all content lives here (data only) |
+| `js/config.js` | Levels 1–10, steps, economy, style shop (data only) |
+| `js/levels.js` | Levels 11–60 from a seeded rotation of 12 routines (same for every player), level prices |
 | `js/i18n.js` | EN / RU strings |
 | `js/sdk.js` | `ytgame` wrapper: firstFrameReady/gameReady, pause/resume, audio, save/load (localStorage fallback outside Playables only) |
 | `js/state.js` | Coins, stars, unlocks, owned style, chest timer; versioned save |
@@ -20,11 +21,14 @@ Play online: https://vitaliishchehelskiy-gif.github.io/skincare-asmr/
 ## Deviations from the spec
 - Plain Canvas 2D instead of Phaser/PixiJS: the game needs only a 2D canvas and this keeps the build at ~100 KB.
 - Placeholder art and sound are generated in code. Real art and audio can replace `face.js`/`fx.js` and the profiles in `audio.js`.
-- 10 levels, prices 0/60/100/120/150/160/200/220/220/260, 5 per menu page.
+- 60 levels, 5 per menu page. Price = 20 + 2 × level (rounded to 5), so level 60 costs 140.
+- Coins: 2/4/6 per step by stars, level bonus 5/10/20, replays pay half, free gift 10–20. A good first run roughly pays for the next level early on; later levels need a replay or two.
 - Not built (v1.1+): Daily Gifts, Lucky Spin, Cards, My Gifts, Spa Pass, the bonus level (its card shows "Soon"), analytics.
 
 ## Own design (not copied from the reference)
-- Ten clients with a story each. Skincare levels (odd): Mia (doodles), Zoe (glitter), Ava (sand + sunburn), Nora (mud), Lily (mascara).
+- Levels 11–60 rotate 12 routines: doodle, glitter, sand, mud, mascara, shelf (sort products onto shelves first), hair wash, makeup, party, full spa (face + hair + shoulders), dress-up and glam.
+- Chore mechanics: sort cosmetics onto skincare / hair / makeup shelves, drag an outfit onto the client, put jewelry in place (earrings, necklace, hair clip), lather and rinse the shoulders.
+- The first ten clients have a story each. Skincare levels (odd): Mia (doodles), Zoe (glitter), Ava (sand + sunburn), Nora (mud), Lily (mascara).
 - Salon levels (even) between them: Emma (wash, blow-dry, comb, hairstyle), Sofia (foundation, eyeshadow, blush, lipstick, outfit), Mila (comb, curls, hairspray, hairstyle, outfit), Yuna (full hair spa + lipstick + outfit), Ivy (prom: hair, full makeup, outfit).
 - Salon mechanics: hair zone with wet / foam / knot layers, comb that only works top-down, curling-iron lanes, hairspray taps, makeup painted inside lips / lids / cheeks, hairstyles (bun, side pony, braids, space buns, flower crown) and outfits + jewelry.
 - Eight mechanics: wipe, lather, paint, tap drops, gua sha arrows, tweezers, drag-and-drop onto the eyes, peel-off mask.

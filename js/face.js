@@ -73,7 +73,7 @@ SA.Face = (function () {
     const lids = new Path2D(), cheeks = new Path2D();
     eyes.forEach(e => { lids.moveTo(e.x + 46 * f.eyeW, e.y - 12); lids.ellipse(e.x + (e.x < 300 ? -4 : 4), e.y - 12, 46 * f.eyeW, 22, 0, 0, Math.PI * 2); });
     [300 - cw * 0.52, 300 + cw * 0.52].forEach(x => { cheeks.moveTo(x + 46, 486); cheeks.arc(x, 486, 46, 0, Math.PI * 2); });
-    return { f, face, eyes, eyeZones, lips, cap, areas: { lips: lipArea, lids, cheeks } };
+    return { f, face, eyes, eyeZones, lips, cap, areas: { lips: lipArea, lids, cheeks, body: SH } };
   }
 
   // shoulders (drawn over the hair)
@@ -942,7 +942,7 @@ SA.Face = (function () {
     g.clip(p, 'evenodd');
   }
 
-  function thumbnail(art, size, dirtCanvas, look, extra) {
+  function thumbnail(art, size, dirtCanvas, look, extra, over) {
     const c = canvas(size, Math.round(size * H / W)), g = c.getContext('2d');
     g.scale(size / W, size / W);
     g.drawImage(isUp(look, art) ? art.up().open : art.open, 0, 0);
@@ -953,6 +953,7 @@ SA.Face = (function () {
     if (look) drawOutfit(g, look, art);
     g.drawImage(art.top, 0, 0);
     if (look) drawHairdo(g, look, art);
+    if (over) g.drawImage(over, 0, 0);
     return c;
   }
 
@@ -961,5 +962,5 @@ SA.Face = (function () {
     return it ? it.value : null;
   }
 
-  return { W, H, build, use, inZone, inArea, clipArea, drawHairdo, drawOutfit, isUp, clipSkin, drawLook, drawMouth, lookLip, thumbnail, canvas, heart, star, EYES, get facePath() { return cur.face; } };
+  return { W, H, build, use, inZone, inArea, clipArea, drawHairdo, drawOutfit, isUp, clipSkin, drawLook, drawMouth, lookLip, thumbnail, canvas, heart, star, flower, EYES, get facePath() { return cur.face; } };
 })();

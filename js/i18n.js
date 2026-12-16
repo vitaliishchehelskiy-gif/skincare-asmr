@@ -66,6 +66,25 @@ SA.I18N = {
       blushOn:    ['Blush', 'Sweep the cheeks softly.'],
       lipstick:   ['Lipstick', 'Colour in the lips carefully.'],
       outfit:     ['Dress up', 'Choose an outfit and jewelry.'],
+      sort:       ['Tidy the shelves', 'Drag each product onto its matching shelf.'],
+      dress:      ['Dress her up', 'Drag the outfit you like onto her.'],
+      jewels:     ['Jewelry', 'Put each piece where it belongs.'],
+      bodyFoam:   ['Shoulder wash', 'Lather the shoulders in gentle circles.'],
+      bodyRinse:  ['Rinse the shoulders', 'Wash all the foam away.'],
+    },
+    stories: {
+      doodle:   ['My little brother drew on me while I napped!', 'Face-paint party went wild…', 'Marker fight at school. I lost.'],
+      glitter:  ['Disco night! Glitter in places I can’t explain.', 'Craft day exploded on my face.', 'Concert sparkles everywhere!'],
+      sand:     ['Back from the sea, salty and sunburnt.', 'Volleyball on the beach all day!', 'Desert trip. Sand. Everywhere.'],
+      mud:      ['Mud run finished! Now I need you.', 'Helped in the garden all day.', 'Forest hike in the rain. Oops.'],
+      mascara:  ['Sad movie night… mascara everywhere.', 'Laughed so hard my makeup ran!', 'Caught in a storm on my way here!'],
+      shelf:    ['Your shelves are a mess! Tidy up, then my turn.', 'Tidy the salon first, I can wait~', 'Whoa, who dropped all the products?'],
+      hairwash: ['Wind, rain and a hoodie — my hair is chaos.', 'Swimming pool hair. Help!', 'I slept on wet hair. Big mistake.'],
+      makeup:   ['First day at a new job. Make me shine!', 'Photo shoot today! Glam me up.', 'Dinner with friends tonight~'],
+      party:    ['Dance party tonight! Curls and sparkle?', 'My best friend’s birthday! Make me cute.', 'Karaoke night — I want big hair!'],
+      fullspa:  ['Camping trip is over. Wash ALL of me, please!', 'Paintball day. I’m covered head to toe.', 'Farm weekend! I need the full spa.'],
+      dressup:  ['Big interview tomorrow. Outfit help?', 'Going to a fancy café. Dress me up!', 'Family photo day! Hair and outfit.'],
+      glam:     ['Red carpet tonight! Tidy up and full glam!', 'Wedding guest look, please — everything!', 'Fashion week! Make me a star.'],
     },
   },
   ru: {
@@ -132,6 +151,25 @@ SA.I18N = {
       blushOn:    ['Румяна', 'Мягко пройдись по щекам.'],
       lipstick:   ['Помада', 'Аккуратно накрась губы.'],
       outfit:     ['Наряд', 'Выбери одежду и украшения.'],
+      sort:       ['Разложи по полкам', 'Перетащи каждое средство на свою полку.'],
+      dress:      ['Одень её', 'Перетащи понравившуюся одежду на неё.'],
+      jewels:     ['Украшения', 'Надень каждое украшение на своё место.'],
+      bodyFoam:   ['Мытьё плеч', 'Вспень гель на плечах мягкими кругами.'],
+      bodyRinse:  ['Смой пену', 'Смой всю пену с плеч.'],
+    },
+    stories: {
+      doodle:   ['Младший брат разрисовал меня, пока я спала!', 'Вечеринка с аквагримом вышла из-под контроля…', 'Битва маркерами в школе. Я проиграла.'],
+      glitter:  ['Диско-вечер! Блёстки там, где их быть не может.', 'Урок рукоделия взорвался у меня на лице.', 'Концерт — блёстки повсюду!'],
+      sand:     ['Вернулась с моря — солёная и обгоревшая.', 'Весь день играла в пляжный волейбол!', 'Поездка в пустыню. Песок. Везде.'],
+      mud:      ['Пробежала грязевой забег! Теперь вся надежда на тебя.', 'Весь день помогала в саду.', 'Поход по лесу под дождём. Упс.'],
+      mascara:  ['Смотрела грустный фильм… тушь везде.', 'Смеялась до слёз — макияж поплыл!', 'По дороге попала под ливень!'],
+      shelf:    ['У тебя на полках бардак! Наведи порядок, потом я.', 'Сначала прибери салон, я подожду~', 'Ого, кто уронил всю косметику?'],
+      hairwash: ['Ветер, дождь и капюшон — на голове хаос.', 'Волосы после бассейна. Спасай!', 'Уснула с мокрой головой. Зря.'],
+      makeup:   ['Первый день на новой работе. Сделай меня сияющей!', 'Сегодня фотосессия! Нужен гламур.', 'Вечером ужин с подругами~'],
+      party:    ['Вечером танцы! Локоны и блеск?', 'День рождения лучшей подруги! Сделай меня милой.', 'Караоке-вечер — хочу пышную причёску!'],
+      fullspa:  ['Поход закончился. Отмой меня ВСЮ, пожалуйста!', 'Играли в пейнтбол. Я в краске с головы до ног.', 'Выходные на ферме! Нужен полный спа.'],
+      dressup:  ['Завтра важное собеседование. Поможешь с образом?', 'Иду в модное кафе. Наряди меня!', 'Семейная фотосессия! Причёска и наряд.'],
+      glam:     ['Вечером красная дорожка! Прибери салон — и полный гламур!', 'Образ для свадьбы, пожалуйста — всё и сразу!', 'Неделя моды! Сделай из меня звезду.'],
     },
   },
 };
@@ -150,6 +188,12 @@ SA.tStep = function (id) {
 SA.tClient = function (id) {
   const d = SA.I18N[SA.lang] || SA.I18N.en;
   return (d.clients && d.clients[id]) || SA.I18N.en.clients[id];
+};
+// generated levels carry their own name and a story key
+SA.tLevel = function (L) {
+  if (!L.name) return SA.tClient(L.client);
+  const d = SA.I18N[SA.lang] || SA.I18N.en, list = (d.stories && d.stories[L.story]) || SA.I18N.en.stories[L.story];
+  return [L.name[SA.lang === 'ru' ? 1 : 0], list[L.id % list.length]];
 };
 SA.tReact = function (kind) {
   const d = SA.I18N[SA.lang] || SA.I18N.en;
