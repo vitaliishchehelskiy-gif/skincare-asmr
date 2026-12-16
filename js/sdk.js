@@ -18,8 +18,9 @@ SA.SDK = (function () {
     onPause(cb) { safe(() => yt() && yt().system.onPause(cb)); },
     onResume(cb) { safe(() => yt() && yt().system.onResume(cb)); },
 
-    isAudioEnabled() { return safe(() => (yt() ? yt().system.isAudioEnabled() : true), true); },
-    onAudioEnabledChange(cb) { safe(() => yt() && yt().system.onAudioEnabledChange(cb)); },
+    // outside Playables the SDK may answer undefined/false before it is ready: never mute the dev build
+    isAudioEnabled() { return inPlayables() ? safe(() => yt().system.isAudioEnabled() !== false, true) : true; },
+    onAudioEnabledChange(cb) { safe(() => inPlayables() && yt().system.onAudioEnabledChange((on) => cb(on !== false))); },
 
     async getLanguage() {
       try {

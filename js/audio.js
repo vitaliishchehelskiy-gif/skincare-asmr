@@ -176,7 +176,7 @@ SA.Audio = (function () {
   return {
     unlock, startTool, stopTool, setIntensity, update,
     get ready() { return !!ctx; },
-    setPlatform(on) { platformOn = on; applyGains(); },
+    setPlatform(on) { platformOn = on !== false; applyGains(); },
     setSound(on) { soundOn = on; applyGains(); },
     setMusic(on) { musicOn = on; applyGains(); },
     pause() { if (ctx && ctx.state === 'running') ctx.suspend(); },
