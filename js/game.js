@@ -230,12 +230,33 @@ SA.Game = (function () {
   }
 
   // ---------- brush visuals ----------
+  // lather: pre-rendered clumps of micro-foam (soft white body, many tiny translucent bubbles, light from top-left)
+  const FOAM = [];
+  function foamSprites() {
+    for (let v = 0; v < 8; v++) {
+      const S = 64, c = SA.Face.canvas(S, S), g = c.getContext('2d'), m = S / 2;
+      const body = g.createRadialGradient(m - 4, m - 5, 2, m, m, m);
+      body.addColorStop(0, 'rgba(255,255,255,0.95)'); body.addColorStop(0.55, 'rgba(250,251,255,0.8)'); body.addColorStop(1, 'rgba(240,244,252,0)');
+      g.fillStyle = body; g.beginPath(); g.arc(m, m, m, 0, 6.28); g.fill();
+      const sh = g.createRadialGradient(m + 6, m + 9, 2, m + 6, m + 9, m * 0.8); // self-shadow underneath
+      sh.addColorStop(0, 'rgba(176,188,212,0.22)'); sh.addColorStop(1, 'rgba(176,188,212,0)');
+      g.fillStyle = sh; g.beginPath(); g.arc(m, m, m, 0, 6.28); g.fill();
+      const n = 22 + v * 3;
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * (m - 9), x = m + Math.cos(a) * d, y = m + Math.sin(a) * d;
+        const r = Math.random() < 0.8 ? 1.2 + Math.random() * 2.8 : 3.5 + Math.random() * 3.5;
+        g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.arc(x, y, r, 0, 6.28); g.fill();
+        g.strokeStyle = 'rgba(190,204,226,0.55)'; g.lineWidth = 0.7; g.beginPath(); g.arc(x, y, r, 0.2, 3.6); g.stroke();
+        if (r > 2.5) { g.strokeStyle = 'rgba(214,190,236,0.35)'; g.beginPath(); g.arc(x, y, r * 0.8, 3.3, 4.6); g.stroke(); } // faint film colour
+        g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.arc(x - r * 0.38, y - r * 0.38, Math.max(0.5, r * 0.24), 0, 6.28); g.fill();
+      }
+      FOAM.push(c);
+    }
+  }
   function bubbleDot(g, tx, ty, R) {
-    const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * R * 0.9, br = 4 + Math.random() * 11;
-    const x = tx + Math.cos(a) * r, y = ty + Math.sin(a) * r;
-    g.fillStyle = 'rgba(255,255,255,0.88)'; g.strokeStyle = 'rgba(160,190,225,0.75)'; g.lineWidth = 1.5;
-    g.beginPath(); g.arc(x, y, br, 0, 6.28); g.fill(); g.stroke();
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(x - br * 0.35, y - br * 0.35, br * 0.25, 0, 6.28); g.fill();
+    if (!FOAM.length) foamSprites();
+    const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * R * 0.9, s = 20 + Math.random() * 26;
+    g.drawImage(FOAM[(Math.random() * FOAM.length) | 0], tx + Math.cos(a) * r - s / 2, ty + Math.sin(a) * r - s / 2, s, s);
   }
   function paintColor(d) {
     d = d || def;
@@ -285,9 +306,9 @@ SA.Game = (function () {
     const c = SA.Face.canvas(W, H), g = ctxOf(c);
     g.save(); SA.Face.clipArea(g, def.zone);
     if (def.type === 'lather') {
-      g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(0, 0, W, H);
       const hair = def.zone === 'hair', body = def.zone === 'body';
-      for (let i = 0; i < (hair ? 1100 : 500); i++) bubbleDot(g, hair || body ? Math.random() * W : 130 + Math.random() * 340, body ? 630 + Math.random() * 90 : hair ? 90 + Math.random() * 630 : 250 + Math.random() * 420, 10);
+      g.fillStyle = hair ? 'rgba(246,248,252,0.72)' : 'rgba(255,255,255,0.55)'; g.fillRect(0, 0, W, H);
+      for (let i = 0; i < (hair ? 1900 : 700); i++) bubbleDot(g, hair || body ? Math.random() * W : 130 + Math.random() * 340, body ? 630 + Math.random() * 90 : hair ? 90 + Math.random() * 630 : 250 + Math.random() * 420, 10);
     } else { const [col, a] = paintColor(); g.fillStyle = hexA(col, LA[def.layer] ? 1 : a); g.fillRect(0, 0, W, H); }
     g.restore();
     return c;
@@ -1157,7 +1178,7 @@ SA.Game = (function () {
     const j = () => (Math.random() - 0.5) * 100 * rect.s;
     if (def.type === 'lather') SA.FX.spawn('bubble', tool.x + j(), tool.y, (Math.random() - 0.5) * 30, -40 - Math.random() * 40, 1 + Math.random(), 3 + Math.random() * 6);
     else if (def.sound === 'dryer') SA.FX.spawn('sparkle', tool.x + j(), tool.y + 30 * rect.s, j(), 60, 0.5, 3 + Math.random() * 3, '#fff1d0');
-    else if (def.sound === 'water') SA.FX.spawn('drop', tool.x + j(), tool.y + 20 * rect.s, (Math.random() - 0.5) * 60, 40, 0.8, 4 + Math.random() * 3, 'rgba(140,190,240,0.85)');
+    else if (def.sound === 'water') SA.FX.spawn('drop', tool.x + j(), tool.y + 20 * rect.s, (Math.random() - 0.5) * 60, 40, 0.8, 4 + Math.random() * 3, 'water');
     else if (def.layer === 'dirt' && L.dirt.type === 'glitter') for (let k = 0; k < 2; k++) SA.FX.spawn('sparkle', tool.x + j(), tool.y + j(), j(), -60, 0.7, 4 + Math.random() * 4, GLITTER[Math.floor(Math.random() * GLITTER.length)]);
     else if (def.layer === 'dirt' && L.dirt.type === 'sand') SA.FX.spawn('drop', tool.x + j(), tool.y + 10, j(), 20, 0.6, 2.2, 'rgba(214,178,118,0.95)');
     else SA.FX.spawn('sparkle', tool.x + j(), tool.y + j(), 0, -20, 0.6, 4 + Math.random() * 4, '#ffffff');

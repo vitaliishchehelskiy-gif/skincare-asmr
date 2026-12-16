@@ -219,10 +219,11 @@ SA.Face = (function () {
     g.beginPath(); g.moveTo(L.ix + flip * 4, L.iy - 1); g.bezierCurveTo(...L.up.slice(2)); g.stroke();
     lashFan(g, L.up, flip, lash, 1, f, Math.round(e.x * 3));
     // sparse lower lashes towards the outer corner
-    g.strokeStyle = 'rgba(30,20,18,0.3)'; g.lineWidth = 0.7;
-    for (let i = 0; i < 9; i++) {
-      const t = 0.03 + i / 8 * 0.6, [px, py] = bez(L.lo, t);
-      g.beginPath(); g.moveTo(px, py + 2); g.lineTo(px + flip * (1.5 + (1 - t) * 2), py + 4 + (1 - t) * 3 * f.lash); g.stroke();
+    const RL = rnd(Math.round(e.x * 7)); g.lineCap = 'round';
+    for (let i = 0; i < 11; i++) { // fine, uneven, mostly at the outer corner
+      const t = 0.02 + Math.pow(RL(), 1.6) * 0.6, [px, py] = bez(L.lo, t), len = (2 + (1 - t) * 3.5 + RL() * 1.5) * f.lash;
+      g.strokeStyle = 'rgba(30,20,18,' + (0.12 + RL() * 0.18) + ')'; g.lineWidth = 0.5 + RL() * 0.3;
+      g.beginPath(); g.moveTo(px, py + 2); g.quadraticCurveTo(px + flip * 0.6, py + 2 + len * 0.6, px + flip * (1 + (1 - t) * 1.8), py + 2 + len); g.stroke();
     }
     g.restore();
   }
@@ -246,23 +247,24 @@ SA.Face = (function () {
     const by = e.y - 46, bl = f.browLen;
     const inner = [e.x - flip * 36, by + f.browIn], peak = [e.x + flip * (14 + 4 * f.arch), by - 4 - 22 * f.arch], tail = [e.x + flip * (50 * bl + 2), by - 4 + f.browTail];
     const spine = (t) => { const u = 1 - t; return [u * u * inner[0] + 2 * u * t * peak[0] + t * t * tail[0], u * u * inner[1] + 2 * u * t * peak[1] + t * t * tail[1]]; };
-    const R = rnd(seed), col = hexShade(ch.hair, f.browDark), bw = (t) => f.browT * (1.15 - t * 0.85);
+    // full body near the inner third, tapering to a fine tail
+    const R = rnd(seed), col = hexShade(ch.hair, f.browDark), bw = (t) => f.browT * 1.3 * (t < 0.3 ? 0.8 + t * 0.66 : 1 - (t - 0.3) * 1.05);
     g.save(); g.lineCap = 'round';
-    for (let t = 0; t <= 1; t += 0.05) {
+    for (let t = 0; t <= 1; t += 0.025) { // soft "powder" base under the hairs
       const [x, y] = spine(t);
-      g.fillStyle = rgba(col, 0.13); g.beginPath(); g.ellipse(x, y, 6, bw(t) / 2, 0, 0, Math.PI * 2); g.fill();
+      soft(g, ell(x, y, 4.5, bw(t) * 0.5), rgba(col, 0.09 * (1 - t * 0.5)), 3);
     }
-    g.lineWidth = 1;
-    const n = Math.round(80 + f.browT * 16);
+    const n = Math.round(170 + f.browT * 28);
     for (let i = 0; i < n; i++) {
       const t = R(), [x, y] = spine(t), off = (R() - 0.5) * bw(t);
       const [x2, y2] = spine(Math.min(1, t + 0.04));
       let dx = x2 - x, dy = y2 - y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
       const up = t < 0.18 ? 1 - t / 0.18 : 0; // inner hairs point up
       const hx = dx * (1 - up), hy = dy * (1 - up) - up;
-      const len = 5 + R() * 4;
-      g.strokeStyle = rgba(col, 0.35 + R() * 0.4, (R() - 0.5) * 40);
-      g.beginPath(); g.moveTo(x, y + off); g.lineTo(x + hx * len, y + off + hy * len - off * 0.15); g.stroke();
+      const len = 6 + R() * 5;
+      g.lineWidth = 0.7 + R() * 0.6;
+      g.strokeStyle = rgba(col, 0.3 + R() * 0.45, (R() - 0.5) * 50);
+      g.beginPath(); g.moveTo(x, y + off); g.quadraticCurveTo(x + hx * len * 0.5, y + off + hy * len * 0.5 - 0.8, x + hx * len, y + off + hy * len - off * 0.2); g.stroke();
     }
     g.restore();
   }
@@ -462,6 +464,28 @@ SA.Face = (function () {
       g.fillStyle = rgba(fc, 0.08 + R() * 0.2);
       g.beginPath(); g.ellipse(x, y, 1 + R() * 1.4, 0.9 + R() * 1.1, R() * 3, 0, Math.PI * 2); g.fill();
     }
+    // living skin: uneven warm/cool tone, red shadows (subsurface scattering), finer pores on nose and cheeks
+    for (let i = 0; i < 46; i++) {
+      const x = 300 + (R() - 0.5) * 2 * cw, y = 200 + R() * 460, r = 18 + R() * 40;
+      soft(g, ell(x, y, r, r * (0.6 + R() * 0.5)), R() < 0.6 ? 'rgba(214,96,86,0.035)' : 'rgba(236,196,120,0.035)', 18);
+    }
+    soft(g, ell(300 - cw + 10, 420, 18, 150), 'rgba(196,70,60,0.07)', 26);
+    soft(g, ell(300 + cw - 10, 430, 20, 150), 'rgba(196,70,60,0.09)', 26);
+    soft(g, ell(300, f.chin - 4, f.jaw * 0.8, 10), 'rgba(196,70,60,0.06)', 14);
+    for (let i = 0; i < 5200; i++) {
+      const cx = R() < 0.5 ? 300 + (R() - 0.5) * 2 * f.noseW * 1.6 : 300 + (R() < 0.5 ? -1 : 1) * (cw * 0.25 + R() * cw * 0.45);
+      const y = R() < 0.5 ? f.noseY - 20 + R() * 70 : 430 + R() * 110, sz = 0.6 + R() * 0.7;
+      g.fillStyle = R() < 0.5 ? rgba(ch.skinShade, 0.07, -40) : 'rgba(255,255,255,0.05)';
+      g.fillRect(cx, y, sz, sz);
+    }
+    // dewy T-zone sheen (skin after skincare reads as slightly glossy)
+    g.save(); g.globalCompositeOperation = 'lighter';
+    soft(g, ell(296, 292, 46, 18), 'rgba(255,246,236,0.07)', 18);
+    soft(g, ell(299, f.noseY - 30, 6, 26), 'rgba(255,246,236,0.08)', 6);
+    soft(g, ell(300 - cw * 0.46, 428, 26, 9, -0.35), 'rgba(255,246,236,0.07)', 10);
+    soft(g, ell(300 + cw * 0.46, 428, 20, 7, 0.35), 'rgba(255,246,236,0.04)', 10);
+    soft(g, ell(296, f.chin - 30, 12, 6), 'rgba(255,246,236,0.06)', 8);
+    g.restore();
     if (f.mole) {
       g.fillStyle = rgba(hexShade(ch.skinShade, -90), 0.85);
       g.beginPath(); g.ellipse(f.mole[0], f.mole[1], 2.6, 2.3, 0.3, 0, Math.PI * 2); g.fill();

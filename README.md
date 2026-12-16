@@ -11,7 +11,7 @@ Play online: https://vitaliishchehelskiy-gif.github.io/skincare-asmr/
 | `js/i18n.js` | EN / RU strings |
 | `js/sdk.js` | `ytgame` wrapper: firstFrameReady/gameReady, pause/resume, audio, save/load (localStorage fallback outside Playables only) |
 | `js/state.js` | Coins, stars, unlocks, owned style, chest timer; versioned save |
-| `js/audio.js` | Procedural WebAudio ASMR loops (pad, foam, water, comb, dryer, brush, curling iron…), audible even on slow strokes, plus UI sounds and ambient music |
+| `js/audio.js` | Procedural WebAudio ASMR: stereo noise beds roughened by a noise LFO plus granular events (bubble pops, crackles, comb ticks, drips, squishes), warm EQ and a small room reverb; soft bell UI sounds and an ambient pad |
 | `js/face.js` | Procedural semi-realistic characters built from per-client features (`character.f` in config), headbands, makeup |
 | `js/fx.js` | Particle pool, tools, backgrounds |
 | `js/game.js` | Step Engine: brush steps on a 100×120 grid (erase / lather / paint) plus tap, trace (gua sha), pluck, place (cucumbers/patches), peel; dirt types; Gentle meter; client moods and speech bubbles |

@@ -51,13 +51,20 @@ SA.FX = (function () {
       const p = pool[i]; if (!p.on) continue;
       const k = 1 - p.life / p.max;
       g.globalAlpha = Math.min(1, k * 1.6);
-      if (p.type === T.bubble) {
-        g.strokeStyle = 'rgba(150,190,230,0.9)'; g.fillStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 1.5;
-        g.beginPath(); g.arc(p.x, p.y, p.size, 0, 6.28); g.fill(); g.stroke();
-        g.fillStyle = '#fff'; g.beginPath(); g.arc(p.x - p.size * 0.35, p.y - p.size * 0.35, p.size * 0.25, 0, 6.28); g.fill();
-      } else if (p.type === T.drop) {
-        g.fillStyle = p.color; g.beginPath();
-        g.moveTo(p.x, p.y - p.size * 1.6); g.quadraticCurveTo(p.x + p.size, p.y, p.x, p.y + p.size); g.quadraticCurveTo(p.x - p.size, p.y, p.x, p.y - p.size * 1.6); g.fill();
+      if (p.type === T.bubble) { // soap bubble: clear body, iridescent rim, window highlight
+        const s = Math.max(2, p.size) * 2.2;
+        g.drawImage(soapSprite(), p.x - s / 2, p.y - s / 2, s, s);
+      } else if (p.type === T.drop && p.color !== 'water') { // sand grain
+        g.fillStyle = p.color; g.beginPath(); g.arc(p.x, p.y, p.size, 0, 6.28); g.fill();
+      } else if (p.type === T.drop) { // water drop: clear, darker edge, bright highlight
+        const s = p.size;
+        g.save(); g.translate(p.x, p.y);
+        g.beginPath(); g.moveTo(0, -s * 1.7); g.bezierCurveTo(s * 0.5, -s * 0.8, s, -s * 0.1, s, s * 0.25); g.arc(0, s * 0.25, s, 0, Math.PI); g.bezierCurveTo(-s, -s * 0.1, -s * 0.5, -s * 0.8, 0, -s * 1.7);
+        const dg = g.createLinearGradient(-s, 0, s, 0);
+        dg.addColorStop(0, 'rgba(120,160,200,0.55)'); dg.addColorStop(0.5, 'rgba(225,240,255,0.25)'); dg.addColorStop(1, 'rgba(110,150,195,0.6)');
+        g.fillStyle = dg; g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.ellipse(-s * 0.35, -s * 0.1, s * 0.18, s * 0.34, 0.3, 0, 6.28); g.fill();
+        g.restore();
       } else if (p.type === T.sparkle) {
         const s = p.size * (0.6 + 0.4 * Math.sin(p.life * 20));
         g.fillStyle = p.color; g.beginPath();
@@ -69,6 +76,23 @@ SA.FX = (function () {
       }
     }
     g.globalAlpha = 1;
+  }
+
+  let soap = null;
+  function soapSprite() {
+    if (soap) return soap;
+    const S = 64, m = S / 2; soap = document.createElement('canvas'); soap.width = soap.height = S;
+    const g = soap.getContext('2d');
+    const body = g.createRadialGradient(m, m, m * 0.6, m, m, m * 0.96);
+    body.addColorStop(0, 'rgba(255,255,255,0.04)'); body.addColorStop(0.75, 'rgba(225,235,255,0.18)'); body.addColorStop(1, 'rgba(200,215,240,0.55)');
+    g.fillStyle = body; g.beginPath(); g.arc(m, m, m * 0.96, 0, 6.28); g.fill();
+    [['rgba(255,170,210,0.45)', 2.6, 3.6], ['rgba(150,220,255,0.45)', 3.7, 4.6], ['rgba(255,230,150,0.4)', 0.2, 1.2], ['rgba(170,140,255,0.35)', 1.2, 2.2]].forEach(([c, a0, a1]) => {
+      g.strokeStyle = c; g.lineWidth = 2.2; g.beginPath(); g.arc(m, m, m * 0.88, a0, a1); g.stroke();
+    });
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.beginPath(); g.ellipse(m - m * 0.38, m - m * 0.4, m * 0.16, m * 0.09, -0.7, 0, 6.28); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.arc(m + m * 0.45, m + m * 0.42, m * 0.06, 0, 6.28); g.fill();
+    return soap;
   }
 
   function clear() { for (let i = 0; i < N; i++) pool[i].on = false; }
