@@ -33,7 +33,6 @@ SA.CONFIG = {
     chestFirst: 60,                 // s of play time
     chestInterval: 180,
     chestReward: [10, 20],
-    adCoins: 25,                    // rewarded ad in the shop / unlock prompt
   },
 
   // Each level is a client with her own story, dirt type and routine.

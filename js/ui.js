@@ -198,10 +198,16 @@ SA.UI = (function () {
     if (coins < L.cost) {
       SA.Audio.deny();
       if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+      // short of coins: unlock this level for a rewarded ad instead (opt-in, 'Later' always available)
+      let viaAd = false;
+      const open = () => { SA.State.level(L.id).unlocked = true; SA.State.save(true); SA.Audio.coin(); if (onDone) onDone(); else U.startLevel(L.id); };
       U.modal(SA.t('unlockTitle', { n: L.id }), SA.t('needCoins', { n: L.cost - coins }), [
         { label: SA.t('later') },
-        { html: adBtn('+' + C.economy.adCoins), buy: true, onClick: adCoins },
-      ], el ? null : () => U.showMenu()); // from the finale: never leave the player on an empty screen
+        { html: adBtn(SA.t('unlock')), buy: true, keep: true, onClick: () => {
+          viaAd = true; U.closeModal();
+          SA.SDK.rewarded('unlock').then(ok => { if (ok) open(); else { U.toast(SA.t('adFail')); if (!el) U.showMenu(); } });
+        } },
+      ], () => { if (!viaAd && !el) U.showMenu(); }); // from the finale: never leave the player on an empty screen
       return true;
     }
     SA.Audio.click();
@@ -328,7 +334,7 @@ SA.UI = (function () {
     b.classList.remove('hidden');
     b.innerHTML = ico('coin') + '<b>' + styleSel.cost + ' · ' + SA.t('buy') + '</b>';
     b.disabled = SA.State.data.coins < styleSel.cost;
-    const ac = $('#style [data-act=adCoins]'); ac.classList.toggle('hidden', !b.disabled); ac.innerHTML = adBtn('+' + C.economy.adCoins);
+    const ac = $('#style [data-act=adCoins]'); ac.classList.toggle('hidden', !b.disabled); ac.innerHTML = adBtn(SA.t('free'));
   }
   function adBtn(label) { return ico('ad') + '<b>' + label + '</b>'; }
   // rewarded ad wrapper for UI: opt-in only, a failed/skipped ad just tells the player and changes nothing
@@ -337,11 +343,14 @@ SA.UI = (function () {
     const ok = await SA.SDK.rewarded(id);
     if (ok) onReward(); else U.toast(SA.t('adFail'));
   }
-  function adCoins() {
-    watchAd('coins', () => {
-      SA.State.addCoins(C.economy.adCoins); SA.State.save(true); SA.Audio.coin(); pulseCoins();
-      U.toast(SA.t('chestText', { n: C.economy.adCoins }));
-      if (!$('#style').classList.contains('hidden')) { buildItems(); updateBuy(); }
+  // short of coins: get the selected item for a rewarded ad
+  function adItem() {
+    const it = styleSel; if (!it) return;
+    watchAd('item', () => {
+      if (!SA.State.data.owned.includes(it.id)) SA.State.data.owned.push(it.id);
+      SA.State.data.look[it.cat] = it.id; SA.State.save(true); SA.Audio.coin();
+      if (styleSel === it) styleSel = null;
+      if (!$('#style').classList.contains('hidden')) { buildItems(); drawPreview(); updateBuy(); }
     });
   }
   function buyStyle() {
@@ -507,7 +516,7 @@ SA.UI = (function () {
         case 'nextset': SA.Audio.click(); setPage(page + 1); buildCards(); break;
         case 'next': SA.Audio.click(); breakAd(finaleNext); break;
         case 'adDouble': SA.Audio.click(); adDouble(); break;
-        case 'adCoins': SA.Audio.click(); adCoins(); break;
+        case 'adCoins': SA.Audio.click(); adItem(); break;
         case 'replay': SA.Audio.click(); U.startLevel(finData.levelId); break;
         case 'menu': SA.Audio.click(); $('#finale').classList.add('hidden'); if (U.screen === 'hud' && SA.Game.phase === 'finale') breakAd(U.showMenu); else U.showMenu(); break;
       }

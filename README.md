@@ -53,7 +53,7 @@ Play online: https://vitaliishchehelskiy-gif.github.io/skincare-asmr/
   - finale: "x2" level coins;
   - gift chest: open now instead of waiting for the timer;
   - step skip: free for an ad, or pay coins;
-  - shop / level unlock: +25 coins when the player is short.
+  - shop / level unlock: when the player is short of coins, the item or level can be taken for an ad.
 - Interstitials (`requestInterstitialAd`) only at a natural break: leaving a finished level, every 3rd time. No reward is tied to them.
 - Audio is paused during an ad and resumed afterwards (unless the game was paused by YouTube).
 - Ads must be enabled for the game in the Playables Developer Portal; until then `ytgame.ads` returns no ad and the game just shows "Ad is not available right now".
