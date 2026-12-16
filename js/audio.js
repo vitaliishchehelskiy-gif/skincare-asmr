@@ -54,8 +54,32 @@ SA.Audio = (function () {
     music.gain.setTargetAtTime(musicOn ? 0.16 : 0, t, 0.3);
   }
 
+  // iOS mutes WebAudio with the ringer switch. A looping silent <audio> tag started
+  // inside a tap moves the page to the "playback" category, so the switch no longer mutes it.
+  let tag = null, tagOk = false;
+  function silentWav() {
+    const n = 4000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+    const s = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+    s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+    v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true);
+    b.fill(128, 44);
+    let bin = ''; for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
+    return 'data:audio/wav;base64,' + btoa(bin);
+  }
+  function unmuteTag() {
+    if (tagOk || SA.paused) return;
+    if (!tag) {
+      tag = document.createElement('audio');
+      tag.setAttribute('x-webkit-airplay', 'deny'); tag.setAttribute('playsinline', '');
+      tag.preload = 'auto'; tag.loop = true; tag.src = silentWav();
+    }
+    try { const p = tag.play(); if (p && p.then) p.then(() => { tagOk = true; }).catch(() => {}); else tagOk = true; } catch (e) { /* ignore */ }
+  }
+
   function unlock() {
-    if (ctx) { if (ctx.state === 'suspended' && !SA.paused) ctx.resume(); return; }
+    unmuteTag();
+    if (ctx) { if (ctx.state !== 'running' && !SA.paused) ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     // iOS: play through the ringer switch like a media app
@@ -179,8 +203,8 @@ SA.Audio = (function () {
     setPlatform(on) { platformOn = on !== false; applyGains(); },
     setSound(on) { soundOn = on; applyGains(); },
     setMusic(on) { musicOn = on; applyGains(); },
-    pause() { if (ctx && ctx.state === 'running') ctx.suspend(); },
-    resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); },
+    pause() { if (ctx && ctx.state === 'running') ctx.suspend(); if (tag) { tag.pause(); tagOk = false; } },
+    resume() { if (ctx && ctx.state !== 'running') ctx.resume(); unmuteTag(); },
     click() { blip(700, 0.12, 0.06); },
     coin() { chime([84, 91], 0.07, 0.10); },
     star() { chime([79, 83, 86], 0.08, 0.12); },
