@@ -164,6 +164,7 @@ window.SA = window.SA || {};
     SA.UI.setLoad(1);
     SA.UI.showMenu();
     startLoop();
+    SA.State.sendScore(); // in case the last session ended before it was delivered
     if (!SA.State.synced) SA.State.late(() => {
       const q = SA.State.data.settings; SA.Audio.setSfx(q.sfx); SA.Audio.setMusic(q.music); SA.applyGfx();
       if (SA.UI.screen === 'menu') SA.UI.showMenu(true);

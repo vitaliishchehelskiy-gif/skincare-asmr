@@ -91,9 +91,17 @@ SA.State = (function () {
     if (s.synced) done();
   };
 
+  // The score is the total of stars. It goes out only for what is in the cloud save, so the two always match (Playables rule).
+  let sent = 0;
+  s.sendScore = async function () {
+    const v = s.totalStars(); if (!s.synced || v <= sent) return;
+    const before = sent; sent = v;
+    if (!await SA.SDK.sendScore(v) && sent === v) sent = before; // tried again with the next save
+  };
+
   s.save = function (immediate) {
     SA.Clock.cancel(s.saveTimer);
-    const go = () => (s.synced ? SA.SDK.save(JSON.stringify(s.data)) : recover());
+    const go = async () => { if (!s.synced) return recover(); if (await SA.SDK.save(JSON.stringify(s.data))) s.sendScore(); };
     if (immediate) return go();
     s.saveTimer = SA.Clock.later(go, 400);
   };

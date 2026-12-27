@@ -48,7 +48,7 @@ Play online: https://vitaliishchehelskiy-gif.github.io/skincare-asmr/
 - `firstFrameReady` fires with the loading screen and `gameReady` once the menu is interactive.
 - `saveData` is refused until `loadData` has succeeded, so a failed load never wipes the cloud save; `loadData` is retried, and if it only works later, the session's progress is merged into the cloud save. localStorage is used only outside Playables (dev and GitHub Pages).
 - The iOS trick that plays through the ringer switch is used only outside Playables; inside, the device's audio settings are respected.
-- `sendScore` is not used (optional).
+- `sendScore` sends the total number of stars, after the same total has been stored with `saveData`.
 - The last level's finale says there is no more content yet.
 - Pictures of a client are loaded when her level starts (the menu needs only its five thumbnails) and at most 120 MB of decoded pictures stay in memory, the least recently used go first.
 

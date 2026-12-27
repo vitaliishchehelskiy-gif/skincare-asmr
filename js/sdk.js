@@ -112,6 +112,12 @@ SA.SDK = (function () {
       this.adBusy = false; SA.Audio.resume();
     },
 
+    // the player's best score for YouTube: a whole number that only grows; false = not delivered
+    async sendScore(value) {
+      if (!inPlayables() || !Number.isSafeInteger(value)) return false;
+      try { await yt().engagement.sendScore({ value }); return true; } catch (e) { console.warn('[sdk] sendScore failed', e); return false; }
+    },
+
     async save(str) {
       if (!loaded) return false; // saveData before a successful loadData would wipe the cloud save
       try {
