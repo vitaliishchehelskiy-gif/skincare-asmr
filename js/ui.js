@@ -24,7 +24,7 @@ SA.UI = (function () {
     skip: '<path d="M3 4l9 8-9 8zM12 4l9 8-9 8z"/>',
     heart: '<path d="M12 21s-8.5-5.3-8.5-11.2A4.8 4.8 0 0112 7a4.8 4.8 0 018.5 2.8C20.5 15.7 12 21 12 21z"/>',
     none: '<circle cx="12" cy="12" r="9" stroke="#000" stroke-width="2.4" fill="none"/><path d="M5.8 18.2L18.2 5.8" stroke="#000" stroke-width="2.4"/>',
-    ad: '<rect x="1.5" y="4" width="21" height="16" rx="4"/><path d="M10 8.5v7l6-3.5z" fill="#000" fill-opacity=".45"/>',
+    ad: '<path fill-rule="evenodd" d="M5.5 4h13a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-13a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zM9.8 8.2v7.6l6.4-3.8z"/>',
     check: '<path d="M4 12l5 5L20 6" stroke="#000" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   };
   function svgUrl(body) {
@@ -442,7 +442,8 @@ SA.UI = (function () {
       const l = document.createElement('span'); l.textContent = label;
       const i = document.createElement('input'); i.type = 'range'; i.min = 0; i.max = 100; i.step = 5; i.className = 'vol';
       i.value = Math.round(S[key] * 100); i.setAttribute('aria-label', label);
-      i.oninput = () => { S[key] = i.value / 100; apply(S[key]); };
+      const fill = () => i.style.setProperty('--v', i.value + '%'); fill();
+      i.oninput = () => { S[key] = i.value / 100; fill(); apply(S[key]); };
       i.onchange = () => { SA.State.save(); SA.Audio.click(); };
       r.append(l, i); body.appendChild(r);
     };

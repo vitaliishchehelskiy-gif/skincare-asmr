@@ -216,7 +216,11 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
 .setrow { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; margin: .6rem 0; text-align: left; }
 .toggle { min-width: 5rem; min-height: 44px; border-radius: 99px; border: 2px solid #fff; font-weight: 900; color: #fff; background: #cdb9cd; box-shadow: var(--shade); }
 .toggle.on { background: linear-gradient(#8fdc8f, #46a857); }
-.vol { width: 9rem; height: 44px; accent-color: var(--rose); cursor: pointer; }
+.vol { width: 9rem; height: 44px; margin: 0; cursor: pointer; -webkit-appearance: none; appearance: none; background: transparent; --bar: linear-gradient(var(--rose), var(--rose)) 0 / var(--v, 50%) 100% no-repeat #ecd6e3; }
+.vol::-webkit-slider-runnable-track { height: .65rem; border-radius: 99px; background: var(--bar); }
+.vol::-moz-range-track { height: .65rem; border-radius: 99px; background: var(--bar); }
+.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 1.5rem; height: 1.5rem; margin-top: -.43rem; border-radius: 50%; border: 3px solid #fff; background: var(--rose); box-shadow: 0 .15rem .4rem rgba(90,30,80,.35); }
+.vol::-moz-range-thumb { width: 1.2rem; height: 1.2rem; border-radius: 50%; border: 3px solid #fff; background: var(--rose); box-shadow: 0 .15rem .4rem rgba(90,30,80,.35); }
 
 #toast { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); background: rgba(91,58,104,.93); color: #fff; padding: .6rem 1.2rem; border-radius: 1.4rem; font-weight: 800; opacity: 0; transition: opacity .25s; pointer-events: none; width: max-content; max-width: 88vw; text-align: center; }
 #toast.show { opacity: 1; }
@@ -264,6 +268,7 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
   .hud-bottom { bottom: .3rem; min-height: 2.6rem; }
   .step-title { font-size: 1.1rem; } .step-hint { font-size: .9rem; }
   .chest, .stylebtn { top: 5.4rem; }
+  .modal-panel { padding: .7rem 1.4rem; min-width: 26rem; } .modal-title { font-size: 1.25rem; } .setrow { margin: .15rem 0; } .modal-btns { margin-top: .5rem; }
   .ba-img canvas { width: 34vh; }
   .finale-panel { padding: .6rem 1rem; } .finale-title { font-size: 1.5rem; } .ba { margin: .3rem 0; }
   .big-stars .star-ico, .big-stars .star-ico:nth-child(2) { width: 2rem; height: 2rem; } .finale-btns { margin-top: .4rem; }
