@@ -4,6 +4,9 @@ window.SA = window.SA || {};
 
 SA.Face = (function () {
   const C = SA.CONFIG, W = C.tex.w, H = C.tex.h, ART = SA.ART, S = ART.S;
+  // a client whose portrait isn't in the art yet is played by a ready one of the same kind (headband or loose hair)
+  const spare = [0, 1].map(b => Object.keys(ART.heads).filter(k => (b ? ART.heads[k].band : ART.heads[k].dos && ART.heads[k].hairPoly)));
+  C.levels.forEach(l => { const p = spare[/^b\d/.test(l.head) ? 1 : 0]; if (!ART.heads[l.head] && p.length) l.head = p[l.id % p.length]; });
   const HX = -100, HY = -20, HW = 960, HH = 1040; // the whole portrait picture
   // <head>_x.webp holds the moving parts: eye and mouth patches plus soft masks for eyelids and lips
   const EB = [195, 345, 370, 170], MB = [205, 488, 350, 226], LB = [265, 540, 230, 130];
