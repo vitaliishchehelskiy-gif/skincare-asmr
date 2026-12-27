@@ -99,7 +99,8 @@ SA.UI = (function () {
   }
 
   // ---------- menu ----------
-  U.showMenu = function () {
+  U.showMenu = function (home) { // home: go to the page of the next level
+    if (home === true) page = -1;
     SA.Game.stop();
     show('menu');
     buildCards();

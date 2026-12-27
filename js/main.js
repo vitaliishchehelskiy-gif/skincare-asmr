@@ -141,12 +141,13 @@ window.SA = window.SA || {};
     blockInput();
     SA.SDK.firstFrameReady(); // the loading screen is on screen
     SA.UI.setLoad(0.15);
+    const asked = SA.SDK.getLanguage(); // both questions to YouTube at once
     await SA.State.load();
     await SA.Clock.active();
     SA.UI.setLoad(0.5);
     const S = SA.State.data.settings;
     let lang = SA.SDK.devLang();
-    if (!lang) { const l = (await SA.SDK.getLanguage() || 'en').toLowerCase(); lang = l.startsWith('ru') ? 'ru' : 'en'; }
+    if (!lang) { const l = String(await Promise.race([asked, SA.Clock.wait(1000)]) || 'en').toLowerCase(); lang = l.startsWith('ru') ? 'ru' : 'en'; }
     await SA.Clock.active();
     SA.lang = SA.I18N[lang] ? lang : 'en';
 
@@ -163,6 +164,10 @@ window.SA = window.SA || {};
     SA.UI.setLoad(1);
     SA.UI.showMenu();
     startLoop();
+    if (!SA.State.synced) SA.State.late(() => {
+      const q = SA.State.data.settings; SA.Audio.setSfx(q.sfx); SA.Audio.setMusic(q.music); SA.applyGfx();
+      if (SA.UI.screen === 'menu') SA.UI.showMenu(true);
+    });
   }
 
   boot();

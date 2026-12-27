@@ -69,7 +69,7 @@ SA.State = (function () {
       }
       now.owned.forEach(id => { if (!old.owned.includes(id)) old.owned.push(id); });
       Object.assign(old.seenSteps, now.seenSteps);
-      old.settings = now.settings;
+      const def = fresh().settings; Object.keys(now.settings).forEach(k => { if (now.settings[k] !== def[k]) old.settings[k] = now.settings[k]; }); // only what was changed in this session
       Object.assign(s.data, old); // keep the object: the UI holds references to it
       if (SA.UI) SA.UI.refreshCoins();
     }
@@ -77,11 +77,18 @@ SA.State = (function () {
   }
 
   s.load = async function () {
-    const raw = await SA.SDK.load(4);
+    // the menu must be up within 5 s (Playables): a slow or failing cloud save is merged in later, see s.late
+    const raw = await Promise.race([SA.SDK.load(2), SA.Clock.wait(2000).then(() => null)]);
     s.synced = raw !== null;
     if (raw) s.data = parse(raw);
     const lv1 = s.level(1); lv1.unlocked = true;
     return s.data;
+  };
+
+  // keeps asking for a save that wasn't there in time; nothing is written to the cloud before it has been read
+  s.late = async function (done) {
+    for (let i = 1; i < 6 && !s.synced; i++) { await SA.Clock.wait(700 * i); if (!s.synced) await recover(); }
+    if (s.synced) done();
   };
 
   s.save = function (immediate) {
