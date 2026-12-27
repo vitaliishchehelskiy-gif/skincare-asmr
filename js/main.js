@@ -3,13 +3,13 @@ window.SA = window.SA || {};
 
 (function () {
   const cv = document.getElementById('cv'), g = cv.getContext('2d');
-  let w = 0, h = 0, dpr = 1, last = 0, rafId = 0, menuBg = null, looping = false, menuFrames = 0;
+  let w = 0, h = 0, dpr = 1, last = 0, rafId = 0, looping = false, menuFrames = 0;
   SA.paused = false;
 
-  const GFX = { low: { dpr: 1, fx: 0.35 }, mid: { dpr: 1.5, fx: 0.7 }, high: { dpr: 2, fx: 1 } };
+  const GFX = { low: { dpr: 1, fx: 0.35, paint: 1 }, mid: { dpr: 1.5, fx: 0.7, paint: 1.25 }, high: { dpr: 2, fx: 1, paint: 1.5 } };
   SA.applyGfx = function () {
     const q = GFX[SA.State.data.settings.gfx] || GFX.high;
-    SA.FX.setDensity(q.fx);
+    SA.FX.setDensity(q.fx); SA.gfxScale = q.paint; // paint layers take the new scale from the next level on
     if (w) resize();
   };
 
@@ -19,7 +19,6 @@ window.SA = window.SA || {};
     if (nw === w && nh === h && nd === dpr) return; // mobile browsers fire resize for no real change
     dpr = nd; w = nw; h = nh;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    menuBg = SA.FX.dreamy(Math.ceil(w), Math.ceil(h));
     SA.Game.resize(w, h);
   }
 
@@ -34,7 +33,7 @@ window.SA = window.SA || {};
       SA.Game.update(dt);
       SA.Game.render(g);
     } else {
-      g.drawImage(menuBg, 0, 0, w, h);
+      SA.FX.dreamy(g, w, h);
       if (Math.random() < dt * 2.5) { // soap bubbles drifting up
         SA.FX.spawn('bubble', Math.random() * w, h + 20, (Math.random() - 0.5) * 20, -30 - Math.random() * 40, 9 + Math.random() * 6, 6 + Math.random() * 22);
       }

@@ -23,6 +23,7 @@ SA.UI = (function () {
     bow: '<path d="M12 11L3 5v13zM12 11l9-6v13z"/><circle cx="12" cy="11" r="3"/><path d="M11 13l-3 9h3l1-5 1 5h3l-3-9z"/>',
     skip: '<path d="M3 4l9 8-9 8zM12 4l9 8-9 8z"/>',
     heart: '<path d="M12 21s-8.5-5.3-8.5-11.2A4.8 4.8 0 0112 7a4.8 4.8 0 018.5 2.8C20.5 15.7 12 21 12 21z"/>',
+    none: '<circle cx="12" cy="12" r="9" stroke="#000" stroke-width="2.4" fill="none"/><path d="M5.8 18.2L18.2 5.8" stroke="#000" stroke-width="2.4"/>',
     ad: '<rect x="1.5" y="4" width="21" height="16" rx="4"/><path d="M10 8.5v7l6-3.5z" fill="#000" fill-opacity=".45"/>',
     check: '<path d="M4 12l5 5L20 6" stroke="#000" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   };
@@ -114,44 +115,14 @@ SA.UI = (function () {
     $('[data-act=prevset]').disabled = page === 0;
     $('[data-act=nextset]').disabled = page >= pages() - 1;
   }
-  // Card portraits are costly to draw: cache them, draw one per frame so paging stays smooth,
-  // and warm up the neighbouring pages once the menu is idle.
-  const thumbs = new Map(), THUMB_KEEP = 40;
-  let thumbJobs = [], thumbGen = 0, thumbT = 0;
-  function thumbKey(L) { const rec = SA.State.level(L.id); return L.id + '|' + (rec.stars ? JSON.stringify(SA.State.data.look) : ''); }
-  function thumbOf(L) {
-    const k = thumbKey(L);
-    let c = thumbs.get(k);
-    if (!c) {
-      c = SA.Game.thumbFor(L.id, SA.State.level(L.id).stars ? SA.State.data.look : null);
-      thumbs.set(k, c);
-      if (thumbs.size > THUMB_KEEP) thumbs.delete(thumbs.keys().next().value);
-    }
-    return c;
-  }
-  function pumpThumbs() {
-    thumbT = 0;
-    if (U.screen !== 'menu') { thumbJobs = []; return; }
-    const job = thumbJobs.shift();
-    if (!job) return;
-    if (job.gen === thumbGen || !job.art) {
-      const c = thumbOf(job.L);
-      if (job.art && job.art.isConnected) { job.art.prepend(c); job.art.classList.remove('loading'); }
-    }
-    if (thumbJobs.length) thumbT = SA.Clock.later(pumpThumbs, job.art ? 16 : 120);
-    else if (job.art) prefetchThumbs();
-  }
-  function queueThumbs() { if (!thumbT && thumbJobs.length) thumbT = SA.Clock.later(pumpThumbs, 16); }
-  function prefetchThumbs() {
-    [page + 1, page - 1].forEach(p => {
-      if (p < 0 || p >= pages()) return;
-      C.levels.slice(p * PER, p * PER + PER).forEach(L => { if (!thumbs.has(thumbKey(L))) thumbJobs.push({ L, art: null, gen: thumbGen }); });
-    });
-    if (thumbJobs.length && !thumbT) thumbT = SA.Clock.later(pumpThumbs, 400);
+  // the clients of the pages next to this one, so that paging shows no blanks
+  let warmT = 0;
+  function warmCards() {
+    SA.Clock.cancel(warmT);
+    warmT = SA.Clock.later(() => { if (U.screen === 'menu') [page, page + 1, page - 1].forEach(p => C.levels.slice(Math.max(0, p) * PER, p * PER + PER).forEach(L => SA.Face.pic('t_' + L.head))); }, 500);
   }
   function buildCards() {
     const wrap = $('#cards'); wrap.innerHTML = '';
-    thumbGen++; thumbJobs = thumbJobs.filter(j => !j.art);
     const next = SA.State.nextPlayable();
     if (page < 0) page = Math.floor(C.levels.findIndex(l => l.id === next) / PER);
     setPage(page);
@@ -163,9 +134,9 @@ SA.UI = (function () {
       let stars = ''; for (let k = 0; k < 3; k++) stars += ico('star', k < rec.stars ? 'on' : '');
       el.innerHTML = '<div class="art"></div><div class="cname">' + SA.tLevel(L)[0] + '</div><div class="row">' + stars + '</div><span class="num">' + L.id + '</span>';
       const art = el.querySelector('.art');
-      const cached = thumbs.get(thumbKey(L));
-      if (cached) art.appendChild(cached);
-      else { art.classList.add('loading'); thumbJobs.unshift({ L, art, gen: thumbGen }); }
+      const pic = SA.Face.card(L.head, rec.stars > 0);
+      if (!SA.Face.has('t_' + L.head)) { art.classList.add('loading'); pic.addEventListener('ready', () => art.classList.remove('loading')); }
+      art.appendChild(pic);
       if (!rec.unlocked) {
         const lk = document.createElement('div'); lk.className = 'lock';
         lk.innerHTML = ico('lock') + '<span class="price">' + ico('coin') + L.cost + '</span>';
@@ -174,9 +145,7 @@ SA.UI = (function () {
       el.onclick = () => onCard(L, el);
       wrap.appendChild(el);
     });
-    thumbJobs = thumbJobs.filter(j => j.art).reverse().concat(thumbJobs.filter(j => !j.art));
-    queueThumbs();
-    if (!thumbJobs.length) prefetchThumbs();
+    warmCards();
     if (page < pages() - 1) return;
     const b = document.createElement('button');
     b.className = 'card bonus locked'; b.style.setProperty('--r', '2deg');
@@ -225,13 +194,35 @@ SA.UI = (function () {
   U.startLevel = function (id) {
     $('#finale').classList.add('hidden');
     show('hud');
-    $('.lvl-lbl').textContent = SA.t('level') + ' ' + id;
+    $('.lvl-lbl').textContent = SA.t('level') + ' ' + id; $('.step-title').textContent = $('.step-hint').textContent = $('.step-dots').innerHTML = '';
+    U.setProgress(0); U.setCalm(null); U.showSkip(false);
     $('.stylebtn').classList.toggle('hidden', !SA.State.anyLevelDone());
     U.refreshCoins();
     SA.Game.start(id);
   };
 
   // ---------- HUD ----------
+  // space the HUD takes at the top and at the bottom, the client is framed between
+  U.hudZones = function () {
+    const a = $('.hud-top').getBoundingClientRect(), b = $('.hud-bottom').getBoundingClientRect(), h = window.innerHeight;
+    return a.height ? { top: a.bottom + 6, bottom: h - b.top + 10 } : { top: h * 0.12, bottom: h * 0.14 };
+  };
+  // space covered by the open style shop
+  U.styleInset = function () {
+    const e = $('#style'), r = $('.sheet-panel', e).getBoundingClientRect();
+    if (e.classList.contains('hidden') || !r.height) return { right: 0, bottom: 0 };
+    return window.innerWidth >= window.innerHeight * 1.25 ? { right: window.innerWidth - r.left, bottom: 0 } : { right: 0, bottom: window.innerHeight - r.top };
+  };
+  // free height above the products on the counter: the skip button stands there
+  let shelf = 0;
+  U.setShelf = function (px) { px = Math.round(px); if (px !== shelf) { shelf = px; $('#hud').style.setProperty('--shelf', px + 'px'); } };
+  U.setBusy = (on) => $('#busy').classList.toggle('hidden', !on);
+  U.loadFailed = function (id) {
+    U.modal(SA.t('level') + ' ' + id, SA.t('loadFail'), [
+      { label: SA.t('menu'), onClick: () => U.showMenu() },
+      { label: SA.t('retry'), primary: true, onClick: () => U.startLevel(id) },
+    ]);
+  };
   U.setStep = function (stepId, idx, count, stepStars) {
     const [title, hint] = SA.tStep(stepId);
     const t = $('.step-title'); t.textContent = title; t.classList.remove('enter'); void t.offsetWidth; t.classList.add('enter');
@@ -272,62 +263,78 @@ SA.UI = (function () {
   };
 
   // ---------- style shop ----------
-  let styleCat = 'lips', styleSel = null, styleFromStep = false, cats = C.styleCats;
+  let styleCat = 'lips', styleSel = null, cats = C.styleCats, picsT = 0;
   U.openStyle = function (open, fromHud, onlyCats) {
-    const el = $('#style');
-    if (!open) { el.classList.add('hidden'); syncFreeze(); return; }
-    styleFromStep = !fromHud;
+    const el = $('#style'); $('#hud').classList.toggle('styling', !!open);
+    if (!open) { el.classList.add('hidden'); SA.Clock.cancel(picsT); SA.Game.tryOn(null); syncFreeze(); return; }
     cats = onlyCats || C.styleCats;
     if (!cats.includes(styleCat)) styleCat = cats[0];
     styleSel = null;
     el.classList.remove('hidden');
     U.preview = Object.assign({}, SA.State.data.look);
-    buildTabs(); buildItems(); drawPreview();
+    if (fromHud) { SA.Game.setPreviewLook(U.preview); SA.Game.tryOn(cats); }
+    buildTabs(); buildItems();
     syncFreeze();
   };
   function buildTabs() {
-    const w = $('.tabs'); w.innerHTML = '';
+    const w = $('.tabs'); w.innerHTML = ''; w.classList.toggle('hidden', cats.length < 2);
     cats.forEach(c => {
       const b = document.createElement('button'); b.className = 'tab' + (c === styleCat ? ' on' : '');
       b.textContent = SA.t('cat_' + c);
-      b.onclick = () => { SA.Audio.click(); styleCat = c; styleSel = null; buildTabs(); buildItems(); };
+      b.onclick = () => { SA.Audio.click(); styleCat = c; styleSel = null; buildTabs(); buildItems(); $('.items').scrollTop = 0; };
       w.appendChild(b);
     });
   }
-  const LIVE = { hairdo: '50% 0%', top: '50% 100%', acc: '50% 75%', liner: '50% 55%', lashes: '50% 55%' };
+  const GOODS = { top: 1, acc: 1 }, WORN = { hairdo: 1, liner: 1, lashes: 1 }; // pictures of things / of the client wearing them
   function swatch(it) {
-    if (LIVE[it.cat]) return '<span class="sw live"></span>';
-    if (!it.value) return '<span class="sw" style="background:#f3eef8">∅</span>';
-    if (it.cat === 'sticker') return '<span class="sw" style="background:#fff3f8">' + ({ hearts: '♥', stars: '★', freckles: '⋰' }[it.value]) + '</span>';
-    return '<span class="sw" style="background:' + it.value + '"></span>';
+    if (WORN[it.cat]) return '<span class="sw live"></span>';
+    if (!it.value) return '<span class="sw none">' + ico('none') + '</span>';
+    if (GOODS[it.cat]) return '<span class="sw goods"></span>';
+    if (it.cat === 'sticker') return '<span class="sw sticker ' + it.value + '">' + ({ hearts: ico('heart'), stars: ico('star'), freckles: '<i></i>' }[it.value]) + '</span>';
+    return '<span class="sw paint" style="--c:' + it.value + '"></span>';
   }
   function buildItems() {
-    const w = $('.items'); w.innerHTML = '';
-    const owned = SA.State.data.owned;
+    const w = $('.items'), top = w.scrollTop, owned = SA.State.data.owned, jobs = [], ready = !GOODS[styleCat] || SA.Game.goodsLoaded();
+    w.innerHTML = ''; w.classList.toggle('big', !!(GOODS[styleCat] || WORN[styleCat])); SA.Clock.cancel(picsT);
     C.style.filter(s => s.cat === styleCat).forEach(it => {
       const b = document.createElement('button');
       const has = owned.includes(it.id);
       b.className = 'item' + (U.preview[it.cat] === it.id ? ' sel' : '');
-      b.innerHTML = swatch(it) + (has ? (SA.State.data.look[it.cat] === it.id ? ico('check') : '') : '<span class="price">' + ico('coin') + it.cost + '</span>');
-      const live = b.querySelector('.sw.live');
-      if (live) { // mini preview of the client wearing this item
-        const look = Object.assign({}, U.preview); look[it.cat] = it.id;
-        const t = SA.Game.thumbFor(SA.Game.levelId(), look, 120);
-        t.style.objectPosition = t.style.transformOrigin = LIVE[it.cat]; live.appendChild(t);
-      }
-      const chk = b.querySelector('.check-ico'); if (chk) chk.style.cssText = 'width:1rem;height:1rem;color:#4fae35;position:absolute;top:4px;right:4px';
+      b.innerHTML = swatch(it) + (has ? (SA.State.data.look[it.cat] === it.id ? '<span class="on-mark">' + ico('check') + '</span>' : '') : '<span class="price">' + ico('coin') + it.cost + '</span>');
+      const live = b.querySelector('.live'), goods = b.querySelector('.goods');
+      if (live) jobs.push([live, it]);
+      if (goods && ready) goods.appendChild(SA.Game.goodsPic(it, 76)); else if (goods) goods.classList.add('wait');
       b.onclick = () => {
         SA.Audio.click();
         U.preview[it.cat] = it.id;
         if (has) { SA.State.data.look[it.cat] = it.id; SA.State.save(); styleSel = null; }
         else styleSel = it;
         SA.Game.setPreviewLook(U.preview);
-        buildItems(); drawPreview(); updateBuy();
+        buildItems();
       };
       w.appendChild(b);
     });
-    updateBuy();
+    w.scrollTop = top;
+    updateBuy(); SA.Game.aim();
+    if (jobs.length) wearPics(jobs);
+    if (!ready) { const f = w.firstChild; SA.Game.goodsReady().then(() => SA.Clock.active()).then(() => { if (f.isConnected) buildItems(); }, () => { if (f.isConnected) U.toast(SA.t('loadFail')); }); }
   }
+  // Pictures of the client wearing each item, one per tick; hairstyles wait for their art.
+  function wearPics(jobs) {
+    const hair = styleCat === 'hairdo', look = Object.assign({}, U.preview), cat = styleCat, key = (it) => cat + it.id + SA.Game.lookKey(cat, look);
+    const next = () => {
+      const j = jobs.shift(); if (!j) return;
+      const id = key(j[1]); let c = wornPics.get(id);
+      if (!c) { c = SA.Game.lookThumb(Object.assign({}, look, { [cat]: j[1].id }), 76, cat); wornPics.set(id, c); if (wornPics.size > 40) wornPics.delete(wornPics.keys().next().value); }
+      j[0].appendChild(c); j[0].classList.remove('wait');
+      if (jobs.length) { if (wornPics.has(key(jobs[0][1]))) next(); else picsT = SA.Clock.later(next, 12); }
+    };
+    if (!hair || SA.Game.hairLoaded()) { next(); return; }
+    jobs.forEach(j => j[0].classList.add('wait'));
+    const w = $('.items').firstChild;
+    SA.Game.hairReady().then(() => SA.Clock.active()).then(() => { if (w.isConnected) next(); }, () => { if (w.isConnected) U.toast(SA.t('loadFail')); });
+  }
+  const wornPics = new Map();
   function updateBuy() {
     const b = $('#style [data-act=buy]');
     if (!styleSel) { b.classList.add('hidden'); $('#style [data-act=adCoins]').classList.add('hidden'); return; }
@@ -350,7 +357,7 @@ SA.UI = (function () {
       if (!SA.State.data.owned.includes(it.id)) SA.State.data.owned.push(it.id);
       SA.State.data.look[it.cat] = it.id; SA.State.save(true); SA.Audio.coin();
       if (styleSel === it) styleSel = null;
-      if (!$('#style').classList.contains('hidden')) { buildItems(); drawPreview(); updateBuy(); }
+      if (!$('#style').classList.contains('hidden')) buildItems();
     });
   }
   function buyStyle() {
@@ -359,14 +366,7 @@ SA.UI = (function () {
     SA.State.data.owned.push(styleSel.id);
     SA.State.data.look[styleSel.cat] = styleSel.id;
     SA.State.save(true); SA.Audio.coin();
-    styleSel = null; buildItems(); drawPreview();
-  }
-  function drawPreview() {
-    const cv = $('#stylePreview'), g = cv.getContext('2d');
-    g.clearRect(0, 0, cv.width, cv.height);
-    // Preview shows only equipped/previewed look on the clean face
-    const t = SA.Game.thumbFor(SA.Game.levelId(), U.preview);
-    g.drawImage(t, 0, 0, cv.width, cv.width * t.height / t.width);
+    styleSel = null; buildItems();
   }
   function closeStyle() {
     // drop un-bought previews

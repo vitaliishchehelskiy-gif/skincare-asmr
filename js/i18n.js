@@ -10,7 +10,7 @@ SA.I18N = {
     sfxVol: 'Sound effects', musicVol: 'Music', graphics: 'Graphics', gfx_low: 'Low', gfx_mid: 'Medium', gfx_high: 'High',
     allDone: 'That was the last client, every level is done! New ones are on the way.',
     toolOffset: 'Tool above finger', language: 'Language', on: 'On', off: 'Off', close: 'Close',
-    before: 'Before', after: 'After', glowUp: 'Glow up!', levelDone: 'Level complete',
+    before: 'Before', after: 'After', loadFail: 'Could not load the client. Try again?', retry: 'Try again', glowUp: 'Glow up!', levelDone: 'Level complete',
     unlockTitle: 'Unlock level {n}?', unlock: 'Unlock', needCoins: 'Need {n} more coins',
     chestTitle: 'Free gift!', chestText: 'You got {n} coins', ok: 'Nice!',
     adDouble: 'x2 = +{n}', adFail: 'Ad is not available right now', chestAdText: 'Open the gift now by watching a short ad?', openNow: 'Open now', later: 'Later', free: 'Free',
@@ -98,7 +98,7 @@ SA.I18N = {
     sfxVol: 'Звуки', musicVol: 'Музыка', graphics: 'Графика', gfx_low: 'Низкая', gfx_mid: 'Средняя', gfx_high: 'Высокая',
     allDone: 'Это была последняя клиентка — все уровни пройдены! Новые скоро появятся.',
     toolOffset: 'Инструмент над пальцем', language: 'Язык', on: 'Вкл', off: 'Выкл', close: 'Закрыть',
-    before: 'До', after: 'После', glowUp: 'Сияние!', levelDone: 'Уровень пройден',
+    before: 'До', after: 'После', loadFail: 'Не удалось загрузить клиентку. Попробовать ещё раз?', retry: 'Ещё раз', glowUp: 'Сияние!', levelDone: 'Уровень пройден',
     unlockTitle: 'Открыть уровень {n}?', unlock: 'Открыть', needCoins: 'Не хватает {n} монет',
     chestTitle: 'Подарок!', chestText: 'Вы получили {n} монет', ok: 'Ура!',
     adDouble: 'x2 = +{n}', adFail: 'Реклама сейчас недоступна', chestAdText: 'Открыть подарок сейчас за короткую рекламу?', openNow: 'Открыть', later: 'Позже', free: 'Бесплатно',
@@ -195,11 +195,11 @@ SA.tClient = function (id) {
   const d = SA.I18N[SA.lang] || SA.I18N.en;
   return (d.clients && d.clients[id]) || SA.I18N.en.clients[id];
 };
-// generated levels carry their own name and a story key
+// [name, story]; generated levels have a story key, and new clients carry their own name
 SA.tLevel = function (L) {
-  if (!L.name) return SA.tClient(L.client);
+  if (!L.story) return SA.tClient(L.client);
   const d = SA.I18N[SA.lang] || SA.I18N.en, list = (d.stories && d.stories[L.story]) || SA.I18N.en.stories[L.story];
-  return [L.name[SA.lang === 'ru' ? 1 : 0], list[L.id % list.length]];
+  return [L.name ? L.name[SA.lang === 'ru' ? 1 : 0] : SA.tClient(L.client)[0], list[L.id % list.length]];
 };
 SA.tReact = function (kind) {
   const d = SA.I18N[SA.lang] || SA.I18N.en;

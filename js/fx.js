@@ -1,4 +1,4 @@
-// Particles (pooled, no allocations in the loop), tools and backgrounds.
+// Particles (pooled, no allocations in the loop), the salon around the client, tools and pointers.
 window.SA = window.SA || {};
 
 SA.FX = (function () {
@@ -97,137 +97,41 @@ SA.FX = (function () {
 
   function clear() { for (let i = 0; i < N; i++) pool[i].on = false; }
 
-  // ---------- tools (drawn in screen space, contact point at 0,0, s = scale) ----------
-  function drawTool(g, name, x, y, s, active, color) {
-    g.save(); g.translate(x, y); g.scale(s, s);
-    if (density > 0.5) { g.shadowColor = 'rgba(80,40,80,0.25)'; g.shadowBlur = 18; g.shadowOffsetY = 8; } // blur is costly on weak phones
-    if (name === 'pad') {
-      g.rotate(active ? 0.15 : 0);
-      g.fillStyle = color || '#ffffff'; g.beginPath(); g.arc(0, 0, 54, 0, 6.28); g.fill();
-      g.shadowColor = 'transparent';
-      g.strokeStyle = 'rgba(190,190,210,0.7)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 50, 0, 6.28); g.stroke();
-      g.strokeStyle = 'rgba(200,200,220,0.5)'; g.lineWidth = 1.5;
-      for (let i = 0; i < 26; i++) { const a = i * 0.9, r = 10 + (i * 7) % 36; g.beginPath(); g.arc(Math.cos(a) * r, Math.sin(a) * r, 5, a, a + 2); g.stroke(); }
-    } else if (name === 'bottle' || name === 'scrub') {
-      const body = name === 'bottle' ? '#8db8f0' : '#f2b5c9';
-      g.rotate(-0.25);
-      g.fillStyle = body; roundRect(g, 4, 14, 64, 110, 18); g.fill();
-      g.shadowColor = 'transparent';
-      g.fillStyle = 'rgba(255,255,255,0.35)'; roundRect(g, 12, 26, 12, 84, 6); g.fill();
-      g.fillStyle = '#ffffff'; roundRect(g, 18, 56, 36, 34, 8); g.fill();
-      g.fillStyle = body; g.beginPath(); g.arc(36, 73, 8, 0, 6.28); g.fill();
-      g.fillStyle = '#4a6fa5'; g.fillRect(26, -6, 20, 22); g.fillRect(-6, -10, 44, 10);
-      g.fillStyle = 'rgba(255,255,255,0.9)';
-      g.beginPath(); g.arc(-6, -4, 10, 0, 6.28); g.arc(2, -14, 7, 0, 6.28); g.fill();
-    } else if (name === 'sponge') {
-      g.rotate(active ? -0.1 : 0.1);
-      g.fillStyle = '#ffd56b'; roundRect(g, -56, -38, 112, 76, 24); g.fill();
-      g.shadowColor = 'transparent';
-      g.fillStyle = '#f3b94a'; roundRect(g, -56, 14, 112, 24, 12); g.fill();
-      g.fillStyle = 'rgba(210,150,40,0.5)';
-      const holes = [[-30, -18], [-4, -24], [24, -14], [-16, 0], [12, 4], [38, -2], [-38, 2]];
-      holes.forEach(([hx, hy]) => { g.beginPath(); g.ellipse(hx, hy, 6, 4, 0.3, 0, 6.28); g.fill(); });
-    } else if (name === 'brush') {
-      g.rotate(-0.7);
-      g.fillStyle = color || '#8fc79a'; g.beginPath(); g.ellipse(0, -6, 22, 28, 0, 0, 6.28); g.fill();
-      g.shadowColor = 'transparent';
-      g.fillStyle = '#e9d7c0'; g.fillRect(-20, -46, 40, 30);
-      g.fillStyle = '#c0c4d6'; g.fillRect(-16, -62, 32, 18);
-      g.fillStyle = '#b48ce0'; roundRect(g, -10, -170, 20, 112, 10); g.fill();
-    } else if (name === 'guasha') {
-      g.rotate(-0.4);
-      const gr = g.createLinearGradient(-40, -40, 40, 40);
-      gr.addColorStop(0, '#ffd3e2'); gr.addColorStop(0.5, '#f7a8c6'); gr.addColorStop(1, '#e889b0');
-      g.fillStyle = gr; g.globalAlpha = 0.95;
-      g.beginPath(); g.moveTo(0, 34);
-      g.bezierCurveTo(-60, -6, -36, -58, 0, -26); g.bezierCurveTo(36, -58, 60, -6, 0, 34); g.fill();
-      g.shadowColor = 'transparent'; g.globalAlpha = 1;
-      g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 3;
-      g.beginPath(); g.arc(-18, -22, 12, 3.6, 5.2); g.stroke();
-      g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.ellipse(14, -16, 5, 3, 0.6, 0, 6.28); g.fill();
-    } else if (name === 'tweezers') {
-      g.rotate(0.5);
-      const gap = active ? 0 : 7;
-      g.strokeStyle = '#c7cad8'; g.lineWidth = 7; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(-gap, 0); g.lineTo(-10, -120); g.stroke();
-      g.beginPath(); g.moveTo(gap, 0); g.lineTo(10, -120); g.stroke();
-      g.shadowColor = 'transparent';
-      g.strokeStyle = '#ff9cc2'; g.lineWidth = 9;
-      g.beginPath(); g.moveTo(-8, -70); g.lineTo(-10, -112); g.stroke();
-      g.beginPath(); g.moveTo(8, -70); g.lineTo(10, -112); g.stroke();
-      g.fillStyle = '#ff9cc2'; g.beginPath(); g.arc(0, -124, 12, 0, 6.28); g.fill();
-    } else if (name === 'dropper') {
-      g.rotate(0.35);
-      g.fillStyle = 'rgba(255,190,210,0.95)'; g.beginPath(); g.moveTo(-6, -10); g.lineTo(0, 4); g.lineTo(6, -10); g.closePath(); g.fill();
-      g.fillStyle = 'rgba(230,240,255,0.85)'; roundRect(g, -10, -90, 20, 82, 8); g.fill();
-      g.shadowColor = 'transparent';
-      g.fillStyle = 'rgba(255,170,200,0.9)'; roundRect(g, -8, -48, 16, 38, 6); g.fill();
-      g.fillStyle = '#b48ce0'; roundRect(g, -14, -132, 28, 46, 12); g.fill();
-    } else if (name === 'comb') {
-      g.rotate(-0.2);
-      g.fillStyle = '#ffb3cf'; roundRect(g, -80, -40, 160, 26, 10); g.fill();
-      g.shadowColor = 'transparent';
-      g.fillStyle = '#ff9cc2';
-      for (let i = 0; i < 17; i++) { const x = -74 + i * 9.2; roundRect(g, x, -18, 5, i < 7 ? 34 : 26, 2.5); g.fill(); }
-      g.fillStyle = 'rgba(255,255,255,0.5)'; roundRect(g, -70, -36, 120, 6, 3); g.fill();
-    } else if (name === 'dryer') {
-      g.rotate(-0.5);
-      g.fillStyle = '#c9a7ff'; roundRect(g, -16, -60, 110, 56, 28); g.fill();
-      g.fillStyle = '#b48ce0'; roundRect(g, 50, -12, 30, 96, 14); g.fill();
-      g.shadowColor = 'transparent';
-      g.fillStyle = '#8e6cc9'; roundRect(g, -30, -52, 22, 40, 8); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.5)'; roundRect(g, 0, -54, 70, 10, 5); g.fill();
-      g.fillStyle = '#ffd34d'; g.beginPath(); g.arc(65, 20, 6, 0, 6.28); g.fill();
-      if (active) { g.strokeStyle = 'rgba(255,240,210,0.8)'; g.lineWidth = 3; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(-48 - k * 14, -32, 10 + k * 6, 2.2, 4.1); g.stroke(); } }
-    } else if (name === 'spray') {
-      g.rotate(0.15);
-      g.fillStyle = '#9fd8ff'; roundRect(g, -26, 0, 52, 100, 16); g.fill();
-      g.shadowColor = 'transparent';
-      g.fillStyle = '#ffffff'; roundRect(g, -16, 26, 32, 40, 8); g.fill();
-      g.fillStyle = '#ff9cc2'; g.beginPath(); g.arc(0, 46, 9, 0, 6.28); g.fill();
-      g.fillStyle = '#e9eef8'; roundRect(g, -12, -22, 24, 24, 6); g.fill();
-      g.fillStyle = '#ffffff'; roundRect(g, -20, -36, 34, 16, 6); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.4)'; roundRect(g, -20, 10, 8, 80, 4); g.fill();
-    } else if (name === 'mbrush') {
-      g.rotate(-0.6);
-      g.fillStyle = color || '#ff9cc2'; g.beginPath(); g.ellipse(0, -10, 18, 26, 0, 0, 6.28); g.fill();
-      g.shadowColor = 'transparent';
-      g.fillStyle = '#f6efe6'; g.beginPath(); g.ellipse(0, -22, 18, 18, 0, Math.PI, 0); g.fill();
-      g.fillStyle = '#e8b84a'; g.fillRect(-12, -52, 24, 22);
-      g.fillStyle = '#2a2230'; roundRect(g, -8, -170, 16, 120, 8); g.fill();
-    } else if (name === 'lipstick') {
-      g.rotate(0.35);
-      g.fillStyle = color || '#e0577a';
-      g.beginPath(); g.moveTo(-12, 0); g.lineTo(-12, -30); g.lineTo(12, -44); g.lineTo(12, 0); g.closePath(); g.fill();
-      g.shadowColor = 'transparent';
-      g.fillStyle = '#e8b84a'; g.fillRect(-15, -2, 30, 22);
-      g.fillStyle = '#2a2230'; roundRect(g, -17, 18, 34, 70, 6); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(-8, -28, 4, 26);
-      g.translate(0, 44); g.rotate(-0.35); g.translate(0, -44);
-    } else if (name === 'blender') {
-      g.rotate(-0.2);
-      const bg2 = g.createRadialGradient(-10, -20, 4, 0, 0, 50);
-      bg2.addColorStop(0, '#ffd0de'); bg2.addColorStop(1, '#f58fb0');
-      g.fillStyle = bg2; g.beginPath(); g.moveTo(0, -70);
-      g.bezierCurveTo(30, -60, 42, -10, 38, 10); g.bezierCurveTo(34, 36, -34, 36, -38, 10); g.bezierCurveTo(-42, -10, -30, -60, 0, -70); g.fill();
-      g.shadowColor = 'transparent';
-      g.fillStyle = 'rgba(200,90,130,0.25)'; for (let i = 0; i < 14; i++) { g.beginPath(); g.arc(-24 + (i * 17) % 48, -40 + (i * 23) % 60, 2, 0, 6.28); g.fill(); }
-    } else if (name === 'shower') {
-      g.rotate(0.5);
-      g.fillStyle = '#d7dce8'; roundRect(g, -14, -150, 28, 110, 12); g.fill();
-      g.fillStyle = '#eef1f8'; g.beginPath(); g.ellipse(0, -30, 44, 28, 0, 0, 6.28); g.fill();
-      g.shadowColor = 'transparent';
-      g.fillStyle = '#9fb3cf';
-      for (let i = -2; i <= 2; i++) for (let k = -1; k <= 1; k++) { g.beginPath(); g.arc(i * 13, -30 + k * 10, 2.4, 0, 6.28); g.fill(); }
-      if (active) { g.strokeStyle = 'rgba(140,190,240,0.7)'; g.lineWidth = 2.5; for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(i * 13, -4); g.lineTo(i * 18, 30); g.stroke(); } }
-    } else if (name === 'curler') {
-      g.rotate(-0.8);
-      g.fillStyle = '#f0c3d6'; roundRect(g, -12, -20, 24, 120, 12); g.fill();
-      g.fillStyle = '#c7cad8'; roundRect(g, -9, -150, 18, 132, 9); g.fill();
-      g.shadowColor = 'transparent';
-      g.fillStyle = '#9aa0b4'; roundRect(g, 8, -140, 8, 110, 4); g.fill();
-      g.fillStyle = active ? '#ff7a5a' : '#ffb38a'; g.beginPath(); g.arc(0, 60, 5, 0, 6.28); g.fill();
+  // ---------- tools: pictures from art/tools.webp in screen space, the working end sits at (x, y) ----------
+  const tinted = new Map(); // coloured tips (paint on a brush, a lipstick bullet) are tinted once per colour
+  function tip(key, r, color) {
+    const id = key + color; let c = tinted.get(id); if (c) return c;
+    const im = SA.Face.pic('tools'); if (!im) return null;
+    c = document.createElement('canvas'); c.width = r[2]; c.height = r[3]; const g = c.getContext('2d');
+    g.drawImage(im, r[0], r[1], r[2], r[3], 0, 0, r[2], r[3]); g.globalCompositeOperation = 'multiply'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(im, r[0], r[1], r[2], r[3], 0, 0, r[2], r[3]);
+    if (tinted.size > 12) tinted.delete(tinted.keys().next().value);
+    tinted.set(id, c); return c;
+  }
+  const SWING = { pad: 0.16, sponge: -0.18, blender: -0.14, brush: 0.12, mbrush: 0.16, comb: -0.07, guasha: 0.14, lipstick: 0.08 };
+  function drawTool(g, name, x, y, s, active, color, t) {
+    const all = SA.ART.tools || {}, r = all[active && all[name + '_on'] ? name + '_on' : name]; if (!r) return;
+    const k = s * r[6], turn = (active ? SWING[name] || 0 : 0) + Math.sin(t * 1.7) * (active ? 0 : 0.03);
+    g.save(); g.translate(x, y + (active ? 0 : Math.sin(t * 2.1) * 3)); g.rotate(turn); g.scale(k, k);
+    SA.Face.sheet(g, 'tools', r, -r[4], -r[5], r[2], r[3]);
+    const m = all[name + '_tip'], c = m && color && tip(name, m, color);
+    if (c) g.drawImage(c, m[4] - r[4], m[5] - r[5]);
+    g.restore();
+    if (active && name === 'shower') jets(g, x, y, s, t);
+    if (active && name === 'dryer') air(g, x, y, s, t);
+  }
+  function jets(g, x, y, s, t) { // thin streams of water with travelling highlights
+    g.save(); g.lineCap = 'round';
+    for (let i = -4; i <= 4; i++) {
+      const x0 = x + i * 7.5 * s, x1 = x + i * 12 * s, y0 = y - 16 * s, y1 = y + (46 + (i & 1) * 12) * s, gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, 'rgba(255,255,255,0.75)'); gr.addColorStop(0.7, 'rgba(205,230,250,0.5)'); gr.addColorStop(1, 'rgba(205,230,250,0)');
+      g.strokeStyle = gr; g.lineWidth = 2 * s; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      const q = (t * 3.4 + i * 0.37) % 1; g.strokeStyle = 'rgba(255,255,255,' + 0.9 * (1 - q) + ')'; g.lineWidth = 2.6 * s; g.beginPath(); g.moveTo(x0 + (x1 - x0) * q, y0 + (y1 - y0) * q); g.lineTo(x0 + (x1 - x0) * Math.min(1, q + 0.12), y0 + (y1 - y0) * Math.min(1, q + 0.12)); g.stroke();
     }
+    g.restore();
+  }
+  function air(g, x, y, s, t) { // warm air
+    g.save(); g.lineCap = 'round';
+    for (let k = 0; k < 4; k++) { const q = (t * 1.6 + k / 4) % 1, r = (12 + q * 46) * s; g.strokeStyle = 'rgba(255,236,205,' + 0.6 * (1 - q) + ')'; g.lineWidth = 3.4 * s; g.beginPath(); g.arc(x + 20 * s, y - 14 * s, r, 2.2, 3.5); g.stroke(); }
     g.restore();
   }
 
@@ -235,66 +139,81 @@ SA.FX = (function () {
     g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   }
-
-  // ---------- backgrounds ----------
-  // Game: a cozy vanity — tiled wall, round mirror with bulbs behind the client, counter with jars.
-  function vanity(w, h, rect) {
-    const c = SA.Face.canvas(w, h), g = c.getContext('2d');
-    const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#ffe7de'); bg.addColorStop(1, '#f6cfdc');
-    g.fillStyle = bg; g.fillRect(0, 0, w, h);
-    const ts = Math.max(48, Math.min(w, h) / 9);
-    g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 3;
-    for (let x = (w / 2) % ts; x < w; x += ts) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
-    for (let y = 0; y < h; y += ts) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-    // round mirror
-    const cx = rect.x + 300 * rect.s, cy = rect.y + 390 * rect.s, R = Math.min(w * 0.5 - 26, 340 * rect.s); // ring + bulbs stay on screen on narrow phones
-    const mg = g.createRadialGradient(cx - R * 0.3, cy - R * 0.4, R * 0.1, cx, cy, R);
-    mg.addColorStop(0, '#ffffff'); mg.addColorStop(1, '#dfeaf6');
-    g.fillStyle = '#f2c46d'; g.beginPath(); g.arc(cx, cy, R + 16, 0, 6.28); g.fill();
-    g.fillStyle = mg; g.beginPath(); g.arc(cx, cy, R, 0, 6.28); g.fill();
-    g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 6.28); g.clip();
-    g.fillStyle = 'rgba(255,255,255,0.6)';
-    g.beginPath(); g.moveTo(cx - R, cy - R * 0.2); g.lineTo(cx - R * 0.2, cy - R); g.lineTo(cx, cy - R); g.lineTo(cx - R, cy); g.closePath(); g.fill();
-    g.restore();
-    for (let i = 0; i < 16; i++) { // bulbs
-      const a = i / 16 * 6.28, bx = cx + Math.cos(a) * (R + 16), by = cy + Math.sin(a) * (R + 16);
-      const gl = g.createRadialGradient(bx, by, 0, bx, by, 22);
-      gl.addColorStop(0, 'rgba(255,240,190,0.9)'); gl.addColorStop(1, 'rgba(255,240,190,0)');
-      g.fillStyle = gl; g.beginPath(); g.arc(bx, by, 22, 0, 6.28); g.fill();
-      g.fillStyle = '#fffbe8'; g.beginPath(); g.arc(bx, by, 7, 0, 6.28); g.fill();
-    }
-    // counter with jars
-    const ch = Math.max(40, h * 0.09), cy2 = h - ch;
-    g.fillStyle = '#fff6ee'; g.fillRect(0, cy2, w, ch);
-    g.fillStyle = 'rgba(200,150,170,0.25)'; g.fillRect(0, cy2, w, 5);
-    const jar = (x, jw, jh, col, lid) => {
-      g.fillStyle = col; roundRect(g, x, cy2 - jh + 6, jw, jh, 10); g.fill();
-      g.fillStyle = lid; roundRect(g, x + jw * 0.15, cy2 - jh - 4, jw * 0.7, 14, 5); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.45)'; roundRect(g, x + 6, cy2 - jh + 14, 6, jh * 0.5, 3); g.fill();
+  function twinkle(g, x, y, s, color) { // four-pointed glint
+    g.fillStyle = color; g.beginPath(); g.moveTo(x, y - s); g.quadraticCurveTo(x, y, x + s, y); g.quadraticCurveTo(x, y, x, y + s); g.quadraticCurveTo(x, y, x - s, y); g.quadraticCurveTo(x, y, x, y - s); g.fill();
+  }
+  // the pointing hand of the hints; its fingertip is at (x, y)
+  function hand(g, x, y, size, t) {
+    const k = size / 60, press = 0.5 + 0.5 * Math.sin(t * 5);
+    g.save(); g.translate(x, y); g.strokeStyle = 'rgba(255,255,255,' + 0.9 * (1 - press) + ')'; g.lineWidth = 3 * k; g.beginPath(); g.arc(0, 0, (9 + press * 17) * k, 0, 6.2832); g.stroke();
+    g.translate(0, press * 3 * k); g.rotate(-0.32); g.scale(k, k); g.lineJoin = 'round';
+    const body = () => {
+      g.beginPath(); g.moveTo(-6.5, 6); g.bezierCurveTo(-6.5, -2, 6.5, -2, 6.5, 6); g.lineTo(6.5, 27); // pointing finger
+      g.bezierCurveTo(8, 23, 17, 23.5, 17.5, 29.5); g.bezierCurveTo(19, 26, 27, 27, 27, 33); g.bezierCurveTo(29, 30.5, 35, 32, 35, 37.5); // curled fingers
+      g.lineTo(35, 48); g.bezierCurveTo(35, 60, 28, 66, 16, 66); g.lineTo(8, 66); g.bezierCurveTo(0, 66, -5, 62, -9, 56); g.lineTo(-20, 40); g.bezierCurveTo(-23, 34, -15, 29, -10.5, 34); g.lineTo(-6.5, 39); g.closePath();
     };
-    const u = Math.min(w, h) / 14;
-    jar(w * 0.04, u * 0.9, u * 1.4, '#cfe9ff', '#8fb6e6');
-    jar(w * 0.04 + u * 1.1, u * 1.1, u * 0.9, '#ffd2e4', '#f2a0bf');
-    jar(w * 0.96 - u * 0.9, u * 0.9, u * 1.6, '#d9f2d4', '#9fd18f');
-    jar(w * 0.96 - u * 2.1, u * 1.0, u * 1.0, '#fff1c4', '#f0c96a');
-    return c;
+    g.save(); g.translate(2, 4); g.fillStyle = 'rgba(70,30,80,0.3)'; body(); g.fill(); g.restore();
+    const gr = g.createLinearGradient(-20, 0, 30, 66); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#f3dff0'); g.fillStyle = gr; body(); g.fill(); g.strokeStyle = '#8a5fb8'; g.lineWidth = 2.6; g.stroke();
+    g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); [[17.2, 31], [26.6, 34.5]].forEach(([a, b]) => { g.moveTo(a, b); g.lineTo(a, b + 11); }); g.moveTo(6.5, 28); g.lineTo(6.5, 39); g.stroke();
+    g.restore();
   }
 
-  // Menu: dreamy gradient with soft bokeh; bubbles float on top (spawned by main loop).
-  function dreamy(w, h) {
-    const c = SA.Face.canvas(w, h), g = c.getContext('2d');
-    const bg = g.createLinearGradient(0, 0, w, h);
-    bg.addColorStop(0, '#c7b5f2'); bg.addColorStop(0.55, '#f5b8d4'); bg.addColorStop(1, '#ffd6b8');
-    g.fillStyle = bg; g.fillRect(0, 0, w, h);
-    const R = (n) => { n = Math.sin(n * 91.7) * 43758.5; return n - Math.floor(n); };
-    for (let i = 0; i < 18; i++) {
-      const x = R(i) * w, y = R(i + 50) * h, r = (0.05 + R(i + 9) * 0.12) * Math.max(w, h);
-      const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, 'rgba(255,255,255,0.28)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.28); g.fill();
+  // ---------- the salon ----------
+  function cover(g, name, w, h, fx, fy) { // fill the screen with a picture, keeping (fx, fy) in view
+    const im = SA.Face.pic(name); if (!im) return false;
+    const k = Math.max(w / im.width, h / im.height); g.drawImage(im, (w - im.width * k) * fx, (h - im.height * k) * fy, im.width * k, im.height * k); return true;
+  }
+  function wash(g, w, h, a, b) { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, a); gr.addColorStop(1, b); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+  function room(g, w, h) { if (!cover(g, 'room', w, h, 0.5, 0.35)) wash(g, w, h, '#f6e2df', '#efc9d6'); }
+  // menu: the same salon behind a dreamy veil; bubbles float on top (spawned by the main loop)
+  function dreamy(g, w, h) {
+    if (cover(g, 'room', w, h, 0.5, 0.35)) wash(g, w, h, 'rgba(178,146,232,0.62)', 'rgba(250,170,196,0.5)'); else wash(g, w, h, '#c3aeee', '#fbc1cd');
+  }
+  // Counter in front of the client, from y to the bottom of the screen. decor: products standing at its sides.
+  let slab = null;
+  function marble() { // soft veins, painted once
+    if (slab) return slab;
+    slab = document.createElement('canvas'); slab.width = 1024; slab.height = 256; const g = slab.getContext('2d'), R = SA.Face.rnd(77);
+    g.lineCap = 'round';
+    for (let i = 0; i < 15; i++) {
+      let x = R() * 1100 - 60, y = -10, a = 0.5 + R() * 0.7; const w = 1 + R() * 3.4, c = R() < 0.3 ? '206,160,120' : '176,140,160';
+      while (y < 270) { a += (R() - 0.5) * 0.5; a = Math.max(0.25, Math.min(1.5, a)); const nx = x + Math.cos(a) * 26, ny = y + Math.sin(a) * 15; [[w * 5, 0.035], [w * 2, 0.06], [w * 0.7, 0.13]].forEach(([l, o]) => { g.strokeStyle = 'rgba(' + c + ',' + o + ')'; g.lineWidth = l; g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); }); x = nx; y = ny; }
     }
-    return c;
+    return slab;
+  }
+  const decorU = (w, h) => Math.max(46, Math.min(w * 0.17, h * 0.17, 128)), decorH = (w, h) => decorU(w, h) * 1.2; // the tallest bottle
+  function counter(g, w, h, y, decor) {
+    const ch = h - y; if (ch <= 0) return;
+    let gr = g.createLinearGradient(0, y - 26, 0, y); gr.addColorStop(0, 'rgba(90,40,60,0)'); gr.addColorStop(1, 'rgba(90,40,60,0.3)'); g.fillStyle = gr; g.fillRect(0, y - 26, w, 26); // she casts a shade on its far edge
+    gr = g.createLinearGradient(0, y, 0, h); gr.addColorStop(0, '#f3e3e6'); gr.addColorStop(0.16, '#fdf4f3'); gr.addColorStop(0.7, '#fbeeee'); gr.addColorStop(1, '#f0dce2'); g.fillStyle = gr; g.fillRect(0, y, w, ch);
+    const m = marble(), k = Math.max(w / m.width, ch / m.height, 0.6); g.drawImage(m, 0, 0, Math.min(m.width, w / k), Math.min(m.height, ch / k), 0, y, Math.min(m.width, w / k) * k, Math.min(m.height, ch / k) * k);
+    gr = g.createLinearGradient(0, y, 0, y + 22); gr.addColorStop(0, 'rgba(120,60,80,0.26)'); gr.addColorStop(1, 'rgba(120,60,80,0)'); g.fillStyle = gr; g.fillRect(0, y, w, 22);
+    g.fillStyle = 'rgba(255,255,255,0.95)'; g.fillRect(0, y - 1.5, w, 3); g.fillStyle = '#d9b27c'; g.fillRect(0, y + 1.5, w, 2);
+    const it = SA.ART.items; if (!decor || !it || !SA.Face.pic('items')) return;
+    const u = decorU(w, h);
+    DECOR.forEach(([key, x, dy, z]) => { // anchored to the nearest side
+      const r = it[key]; if (!r) return; const px = x > 0 ? x * u : w + x * u; if (Math.abs(px - w / 2) < w * 0.24) return;
+      const q = u * z / r[3], by = y + 8 + dy * u; g.save(); g.globalAlpha = 0.14; g.translate(px, by + 1); g.scale(1, -0.45); SA.Face.sheet(g, 'items', r, -r[4] * q, -r[5] * q, r[2] * q, r[3] * q); g.restore();
+      SA.Face.soft(g, px, by - 1, r[2] * q * 0.56, u * 0.075, 0, [[0, 'rgba(90,40,60,0.42)'], [1, 'rgba(90,40,60,0)']]); SA.Face.sheet(g, 'items', r, px - r[4] * q, by - r[5] * q, r[2] * q, r[3] * q);
+    });
+  }
+  const DECOR = [['pump', 0.5, 0, 1.2], ['jar', 1.05, 0.08, 0.56], ['spray', -0.42, 0, 1.12], ['palette', -1.12, 0.08, 0.5], ['tube', 1.75, 0, 0.98], ['jar', 2.35, 0.1, 0.5], ['mascara', -1.85, 0, 0.9], ['lipstick', -2.3, 0.06, 0.66]];
+
+  // open cabinet with three shelves; cols = tint of each shelf
+  function cabinet(g, b, cols) {
+    const r = Math.min(20, b.h * 0.06), p = Math.max(5, b.h * 0.018);
+    g.save(); g.shadowColor = 'rgba(80,30,60,0.35)'; g.shadowBlur = 26; g.shadowOffsetY = 10; g.fillStyle = '#fffaf8'; roundRect(g, b.x - p, b.y - p, b.w + p * 2, b.h + p * 2, r); g.fill(); g.restore();
+    let gr = g.createLinearGradient(b.x, 0, b.x + b.w, 0); gr.addColorStop(0, '#f1dfe2'); gr.addColorStop(0.5, '#fff8f6'); gr.addColorStop(1, '#eedade'); g.fillStyle = gr; roundRect(g, b.x - p, b.y - p, b.w + p * 2, b.h + p * 2, r); g.fill();
+    g.save(); roundRect(g, b.x, b.y, b.w, b.h, r * 0.7); g.clip();
+    cols.forEach((c, i) => {
+      const y = b.y + b.rh * i, t = Math.max(6, b.rh * 0.1);
+      gr = g.createLinearGradient(0, y, 0, y + b.rh); gr.addColorStop(0, SA.Face.mix(c, '#5a3048', 0.35)); gr.addColorStop(0.28, SA.Face.mix(c, '#ffffff', 0.52)); gr.addColorStop(1, SA.Face.mix(c, '#ffffff', 0.72)); g.fillStyle = gr; g.fillRect(b.x, y, b.w, b.rh);
+      SA.Face.soft(g, b.x + b.w / 2, y + b.rh * 0.45, b.w * 0.46, b.rh * 0.5, 0, [[0, 'rgba(255,255,255,0.45)'], [1, 'rgba(255,255,255,0)']]);
+      [[b.x, 1], [b.x + b.w, -1]].forEach(([x, d]) => { gr = g.createLinearGradient(x, 0, x + d * b.w * 0.05, 0); gr.addColorStop(0, 'rgba(80,30,60,0.28)'); gr.addColorStop(1, 'rgba(80,30,60,0)'); g.fillStyle = gr; g.fillRect(Math.min(x, x + d * b.w * 0.05), y, b.w * 0.05, b.rh); });
+      gr = g.createLinearGradient(0, y + b.rh - t * 1.5, 0, y + b.rh); gr.addColorStop(0, '#fffdfc'); gr.addColorStop(0.5, '#fff5f2'); gr.addColorStop(0.52, '#ecd6d6'); gr.addColorStop(1, '#dfc3c8'); g.fillStyle = gr; g.fillRect(b.x, y + b.rh - t * 1.5, b.w, t * 1.5);
+    });
+    g.restore();
   }
 
-  return { setDensity(d) { density = d; }, spawn, burst, confetti, update, render, clear, drawTool, vanity, dreamy };
+  return { setDensity(d) { density = d; }, spawn, burst, confetti, update, render, clear, drawTool, twinkle, hand, room, counter, decorH, cabinet, dreamy };
 })();
