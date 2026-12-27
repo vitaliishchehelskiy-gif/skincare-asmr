@@ -24,7 +24,12 @@ num = lambda v: int(round(v)) if abs(v - round(v)) < .26 else round(v * 2) / 2
 def sh(p): return [num(p[0] + OX), num(p[1] + OY)]
 def poly(p, eps=.9): q = cv2.approxPolyDP(np.array(p, np.float32).reshape(-1, 1, 2), eps, True)[:, 0]; return [v for a in q.tolist() for v in sh(a)]
 flat = lambda p: [v for a in p for v in sh(a)]
-def marks(J): return dict(face=poly(J['face'][0]), lips=poly(J['lips'][0], .5), body=[poly(p, 1.2) for p in J['body'][:2]], eyes=[dict(up=flat(e['up']), lo=flat(e['lo'])) for e in J['eyes']], closed=[flat(e['up']) for e in J['closed']], lids=[poly(p, .5) for p in J['lids']], lobes=[sh(p) for p in J['lobes']], nose=sh(J['nose']), cheeks=[sh(p) for p in J['cheeks']], brows=[flat(p) for p in J['brows']], iris=[sh(p) for p in J['iris']])
+def brow(J):
+    """the face outline without the bare skin of the parting: thin parts above the brows are cut away"""
+    m = np.zeros((1100, 900), np.uint8); cv2.fillPoly(m, [np.round(np.array(J['face'][0]) + [150, 150]).astype(np.int32)], 255)
+    o = cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (151, 151))); y = int(min(q[1] for b in J['brows'] for q in b) + 150 - 6); m[:y] = o[:y]
+    return max(cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=cv2.contourArea)[:, 0] - 150.0
+def marks(J): return dict(face=poly(brow(J)), lips=poly(J['lips'][0], .5), body=[poly(p, 1.2) for p in J['body'][:2]], eyes=[dict(up=flat(e['up']), lo=flat(e['lo'])) for e in J['eyes']], closed=[flat(e['up']) for e in J['closed']], lids=[poly(p, .5) for p in J['lids']], lobes=[sh(p) for p in J['lobes']], nose=sh(J['nose']), cheeks=[sh(p) for p in J['cheeks']], brows=[flat(p) for p in J['brows']], iris=[sh(p) for p in J['iris']])
 hexc = lambda c: '#%02x%02x%02x' % tuple(int(round(float(v))) for v in c)
 def med(a, mask): q = a[mask > 0][:, :3]; return np.median(q, 0) if len(q) else np.array([128, 100, 90.])
 H, SP = {}, {}
