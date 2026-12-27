@@ -56,7 +56,7 @@ SA.UI = (function () {
   let toastT = 0;
   U.toast = function (msg) {
     const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1600);
+    SA.Clock.cancel(toastT); toastT = SA.Clock.later(() => t.classList.remove('show'), 1600);
   };
   U.applyTexts = function () {
     $$('[data-t]').forEach(e => { e.textContent = SA.t(e.dataset.t); });
@@ -132,23 +132,22 @@ SA.UI = (function () {
   function pumpThumbs() {
     thumbT = 0;
     if (U.screen !== 'menu') { thumbJobs = []; return; }
-    if (SA.paused) { thumbT = setTimeout(pumpThumbs, 250); return; } // no rendering while paused
     const job = thumbJobs.shift();
     if (!job) return;
     if (job.gen === thumbGen || !job.art) {
       const c = thumbOf(job.L);
       if (job.art && job.art.isConnected) { job.art.prepend(c); job.art.classList.remove('loading'); }
     }
-    if (thumbJobs.length) thumbT = setTimeout(pumpThumbs, job.art ? 16 : 120);
+    if (thumbJobs.length) thumbT = SA.Clock.later(pumpThumbs, job.art ? 16 : 120);
     else if (job.art) prefetchThumbs();
   }
-  function queueThumbs() { if (!thumbT && thumbJobs.length) thumbT = setTimeout(pumpThumbs, 16); }
+  function queueThumbs() { if (!thumbT && thumbJobs.length) thumbT = SA.Clock.later(pumpThumbs, 16); }
   function prefetchThumbs() {
     [page + 1, page - 1].forEach(p => {
       if (p < 0 || p >= pages()) return;
       C.levels.slice(p * PER, p * PER + PER).forEach(L => { if (!thumbs.has(thumbKey(L))) thumbJobs.push({ L, art: null, gen: thumbGen }); });
     });
-    if (thumbJobs.length && !thumbT) thumbT = setTimeout(pumpThumbs, 400);
+    if (thumbJobs.length && !thumbT) thumbT = SA.Clock.later(pumpThumbs, 400);
   }
   function buildCards() {
     const wrap = $('#cards'); wrap.innerHTML = '';
@@ -256,7 +255,7 @@ SA.UI = (function () {
     if (v == null) { p.classList.add('hidden'); return; }
     if (p.classList.contains('hidden')) {
       p.classList.remove('hidden');
-      if (!SA.State.data.seenSteps._gentle) { SA.State.data.seenSteps._gentle = true; setTimeout(() => U.toast(SA.t('gentleTip')), 4500); }
+      if (!SA.State.data.seenSteps._gentle) { SA.State.data.seenSteps._gentle = true; SA.Clock.later(() => U.toast(SA.t('gentleTip')), 4500); }
     }
     const pct = Math.round(v * 100);
     p.querySelector('.calm-val').textContent = pct + '%';
@@ -268,8 +267,8 @@ SA.UI = (function () {
     SA.Audio.star();
     const f = document.createElement('div'); f.className = 'float';
     f.textContent = '★'.repeat(stars) + (coins ? '  +' + coins : '');
-    $('#floater').appendChild(f); setTimeout(() => f.remove(), 1200);
-    if (coins) { pulseCoins(); setTimeout(() => SA.Audio.coin(), 250); }
+    $('#floater').appendChild(f); SA.Clock.later(() => f.remove(), 1200);
+    if (coins) { pulseCoins(); SA.Clock.later(() => SA.Audio.coin(), 250); }
   };
 
   // ---------- style shop ----------
@@ -392,7 +391,7 @@ SA.UI = (function () {
     $('.finale-end').classList.toggle('hidden', !last);
     U.refreshCoins();
     // shown after the confetti; skipped if the player already left the level
-    setTimeout(() => { if (finData === d && U.screen === 'hud' && SA.Game.phase === 'finale' && SA.Game.levelId() === d.levelId) $('#finale').classList.remove('hidden'); }, 900);
+    SA.Clock.later(() => { if (finData === d && U.screen === 'hud' && SA.Game.phase === 'finale' && SA.Game.levelId() === d.levelId) $('#finale').classList.remove('hidden'); }, 900);
   };
   function adDouble() {
     const d = finData, b = $('[data-act=adDouble]'); if (!d || b.disabled) return;
@@ -452,9 +451,9 @@ SA.UI = (function () {
     const Q = ['low', 'mid', 'high'];
     row(SA.t('graphics'), () => SA.t('gfx_' + S.gfx), () => { S.gfx = Q[(Q.indexOf(S.gfx) + 1) % Q.length]; SA.applyGfx(); SA.State.save(); });
     row(SA.t('toolOffset'), () => S.offset, () => { S.offset = !S.offset; SA.State.save(); });
-    row(SA.t('language'), () => SA.lang.toUpperCase(), () => {
+    if (!SA.SDK.inPlayables()) row(SA.t('language'), () => SA.lang.toUpperCase(), () => {
       const langs = Object.keys(SA.I18N); SA.lang = langs[(langs.indexOf(SA.lang) + 1) % langs.length];
-      S.lang = SA.lang; SA.State.save(); U.applyTexts(); if (U.screen === 'menu') buildCards();
+      SA.SDK.devLang(SA.lang); U.applyTexts(); if (U.screen === 'menu') buildCards();
       $('.modal-title').textContent = SA.t('settings');
     });
     U.modal(SA.t('settings'), body, [{ label: SA.t('close'), primary: true }]);
@@ -499,7 +498,7 @@ SA.UI = (function () {
   U.init = function () {
     installIcons(); setBtnIcons(); U.applyTexts();
     document.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-act]'); if (!b || SA.paused) return;
+      const b = e.target.closest('[data-act]'); if (!b) return;
       SA.Audio.unlock();
       const a = b.dataset.act;
       switch (a) {

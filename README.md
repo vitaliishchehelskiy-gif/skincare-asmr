@@ -39,10 +39,12 @@ Play online: https://vitaliishchehelskiy-gif.github.io/skincare-asmr/
 ## Playables compliance notes
 
 - No in-game master mute: YouTube's mute (`isAudioEnabled` / `onAudioEnabledChange`) silences the master bus; the in-game sliders only set effects and music volume.
-- Pause and resume come only from `onPause` / `onResume`; there is no Page Visibility listener.
-- Language comes from `getLanguage` (falls back to English, never `navigator.language`).
+- Pause and resume come only from `onPause` / `onResume`, registered before loading starts; there is no Page Visibility, blur or unload listener in Playables. While paused nothing runs: render loop, timers (`SA.Clock`, use it instead of `setTimeout`), CSS animations and transitions, audio and input. The game goes on from the same spot after `onResume`.
+- Language comes from `getLanguage` (falls back to English, never `navigator.language`) and is not stored in the cloud save; the language switch in the settings exists only outside Playables.
 - `firstFrameReady` fires with the loading screen and `gameReady` once the menu is interactive.
-- `saveData` is refused until `loadData` has succeeded, so a failed load never wipes the cloud save. localStorage is used only outside Playables (dev and GitHub Pages).
+- `saveData` is refused until `loadData` has succeeded, so a failed load never wipes the cloud save; `loadData` is retried, and if it only works later, the session's progress is merged into the cloud save. localStorage is used only outside Playables (dev and GitHub Pages).
+- The iOS trick that plays through the ringer switch is used only outside Playables; inside, the device's audio settings are respected.
+- `sendScore` is not used (optional).
 - The last level's finale says there is no more content yet.
 - At most 6 face arts stay cached (each is about 7 MB of canvas), which keeps iPhone memory in check.
 

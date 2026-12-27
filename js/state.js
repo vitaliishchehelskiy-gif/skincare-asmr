@@ -13,21 +13,28 @@ SA.State = (function () {
       look: { lips: 'lips_none', blush: 'blush_none', shadow: 'shadow_none', liner: 'liner_none', lashes: 'lash_none', glow: 'glow_none', sticker: 'st_none', hairdo: 'hd_none', top: 'top_none', acc: 'acc_none' },
       seenSteps: {},           // step type -> true (hint hand shown once)
       chest: C.economy.chestFirst,
-      settings: { sfx: 1, music: 1, gfx: 'high', offset: true, lang: null },
+      settings: { sfx: 1, music: 1, gfx: 'high', offset: true },
     };
   }
 
-  const s = { data: fresh(), saveTimer: null };
+  const s = { data: fresh(), saveTimer: null, synced: false };
+  const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 
   function migrate(d) {
     const f = fresh();
-    if (!d || typeof d !== 'object') return f;
+    if (!isObj(d)) return f;
+    // a damaged or very old field falls back to its default instead of breaking the game
+    ['levels', 'look', 'seenSteps', 'settings'].forEach(k => { if (!isObj(d[k])) delete d[k]; });
+    if (!Array.isArray(d.owned)) delete d.owned;
+    ['coins', 'chest'].forEach(k => { if (!Number.isFinite(d[k])) delete d[k]; });
+    for (const k in d.levels) if (!isObj(d.levels[k])) delete d.levels[k];
     // v3 inserted salon levels between the skincare ones: old ids 1..5 -> 1,3,5,7,9
     if ((d.v || 1) < 3 && d.levels) {
       const lv = {};
       for (const k in d.levels) lv[String(k * 2 - 1)] = d.levels[k];
       d.levels = lv;
     }
+    if (d.settings) delete d.settings.lang; // language always comes from YouTube, never from the save
     // older saves had on/off sound & music: turn them into volumes
     if (d.settings) {
       if (typeof d.settings.sound === 'boolean') { d.settings.sfx = d.settings.sound ? 1 : 0; delete d.settings.sound; }
@@ -41,20 +48,47 @@ SA.State = (function () {
     });
   }
 
-  s.load = async function () {
-    const raw = await SA.SDK.load();
+  function parse(raw) { try { return migrate(JSON.parse(raw)); } catch (e) { console.warn('[state] bad save', e); return fresh(); } }
+
+  // The cloud save could not be read at start: read it later and add this session's progress to it,
+  // so neither the old save nor the new progress is lost.
+  let recovering = false;
+  async function recover() {
+    if (recovering) return;
+    recovering = true;
+    const raw = await SA.SDK.load(1);
+    recovering = false;
+    if (raw === null) return; // still unavailable, the next save tries again
+    s.synced = true;
     if (raw) {
-      try { s.data = migrate(JSON.parse(raw)); } catch (e) { s.data = fresh(); }
+      const now = s.data, old = parse(raw);
+      old.coins = Math.max(0, old.coins + now.coins - C.startCoins);
+      for (const id in now.levels) {
+        const a = old.levels[id] || { unlocked: false, stars: 0 }, b = now.levels[id];
+        old.levels[id] = { unlocked: !!(a.unlocked || b.unlocked), stars: Math.max(a.stars || 0, b.stars || 0) };
+      }
+      now.owned.forEach(id => { if (!old.owned.includes(id)) old.owned.push(id); });
+      Object.assign(old.seenSteps, now.seenSteps);
+      old.settings = now.settings;
+      Object.assign(s.data, old); // keep the object: the UI holds references to it
+      if (SA.UI) SA.UI.refreshCoins();
     }
+    s.save(true);
+  }
+
+  s.load = async function () {
+    const raw = await SA.SDK.load(4);
+    s.synced = raw !== null;
+    if (raw) s.data = parse(raw);
     const lv1 = s.level(1); lv1.unlocked = true;
     return s.data;
   };
 
   s.save = function (immediate) {
-    clearTimeout(s.saveTimer);
-    const go = () => SA.SDK.save(JSON.stringify(s.data));
+    SA.Clock.cancel(s.saveTimer);
+    const go = () => (s.synced ? SA.SDK.save(JSON.stringify(s.data)) : recover());
     if (immediate) return go();
-    s.saveTimer = setTimeout(go, 400);
+    s.saveTimer = SA.Clock.later(go, 400);
   };
 
   s.level = function (id) {

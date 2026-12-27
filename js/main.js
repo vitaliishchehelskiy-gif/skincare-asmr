@@ -3,7 +3,7 @@ window.SA = window.SA || {};
 
 (function () {
   const cv = document.getElementById('cv'), g = cv.getContext('2d');
-  let w = 0, h = 0, dpr = 1, last = 0, rafId = 0, menuBg = null, firstFrameSent = false;
+  let w = 0, h = 0, dpr = 1, last = 0, rafId = 0, menuBg = null, looping = false, menuFrames = 0;
   SA.paused = false;
 
   const GFX = { low: { dpr: 1, fx: 0.35 }, mid: { dpr: 1.5, fx: 0.7 }, high: { dpr: 2, fx: 1 } };
@@ -27,7 +27,6 @@ window.SA = window.SA || {};
     rafId = requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0, (now - (last || now)) / 1000));
     last = now;
-    if (SA.paused) return;
     SA.Audio.update(dt);
     SA.UI.tickChest(dt);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -41,36 +40,67 @@ window.SA = window.SA || {};
       }
       SA.FX.update(dt); SA.FX.render(g);
     }
-    if (!firstFrameSent && SA.UI.screen === 'menu') {
-      firstFrameSent = true;
-      requestAnimationFrame(() => SA.SDK.gameReady()); // menu is up and interactive
+    // the loading screen is gone and the menu has been on screen for a frame: it is interactive
+    if (menuFrames < 2 && ++menuFrames === 2) SA.SDK.gameReady();
+  }
+
+  function startLoop() { looping = true; last = 0; cancelAnimationFrame(rafId); rafId = requestAnimationFrame(frame); }
+
+  // CSS animations stop through body.paused; running transitions have no play-state and are paused one by one
+  let heldTransitions = [];
+  function freezeCss(on) {
+    document.body.classList.toggle('paused', on);
+    if (on) {
+      heldTransitions = document.getAnimations && window.CSSTransition ? document.getAnimations().filter(a => a instanceof CSSTransition) : [];
+      heldTransitions.forEach(a => a.pause());
+    } else {
+      heldTransitions.forEach(a => { if (a.playState === 'paused') a.play(); });
+      heldTransitions = [];
     }
   }
 
+  // YouTube's onPause / onResume are the only things that stop and restart the game:
+  // render loop, timers, CSS animations, audio and input (see blockInput).
   function pause() {
     if (SA.paused) return;
     SA.paused = true;
+    cancelAnimationFrame(rafId);
+    SA.Clock.stop();
     SA.Game.cancelInput();
     SA.Audio.pause();
     SA.State.save(true);
-    if (SA.UI.screen === 'hud') SA.UI.openPause();
+    freezeCss(true);
   }
   function resume() {
     if (!SA.paused) return;
-    SA.paused = false; last = 0;
-    if (!SA.SDK.adBusy) SA.Audio.resume(); // an ad still playing keeps the game silent
+    SA.paused = false;
+    freezeCss(false);
+    SA.Audio.resume(); // stays silent if an ad is still playing
+    SA.Clock.start();
+    if (looping) startLoop();
   }
 
   function pos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 
+  // No interaction between onPause and onResume, nor while an ad is requested or shown
+  function blockInput() {
+    const stop = (e) => {
+      if (!SA.paused && !SA.SDK.adBusy) return;
+      e.stopImmediatePropagation();
+      if (e.cancelable && e.code !== 'Escape') e.preventDefault(); // no preventDefault on Esc (Playables rule)
+    };
+    ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'touchmove', 'touchend', 'click', 'keydown', 'keyup', 'input', 'change', 'wheel']
+      .forEach(t => window.addEventListener(t, stop, { capture: true, passive: false }));
+  }
+
   function bindInput() {
     cv.addEventListener('pointerdown', (e) => {
-      if (SA.paused) return; // no interaction between onPause and onResume
       SA.Audio.unlock();
       const [x, y] = pos(e);
       if (SA.Game.pointerDown(e, x, y)) { try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } e.preventDefault(); }
     });
     cv.addEventListener('pointermove', (e) => {
+      if (e.buttons === 0) SA.Game.pointerUp(e); // released outside the window
       const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
       for (const ce of (list.length ? list : [e])) { const [x, y] = pos(ce); SA.Game.pointerMove(ce, x, y); }
     });
@@ -78,7 +108,6 @@ window.SA = window.SA || {};
     cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') SA.Game.pointerUp(e); });
     // Safari counts only touchend/click/keydown as audio-unlocking gestures
     ['touchend', 'pointerup', 'click', 'keydown'].forEach(t => document.addEventListener(t, () => SA.Audio.unlock(), { capture: true, passive: true }));
-    window.addEventListener('blur', () => SA.Game.cancelInput());
     document.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('gesturestart', (e) => e.preventDefault());
     document.addEventListener('dblclick', (e) => e.preventDefault());
@@ -96,30 +125,35 @@ window.SA = window.SA || {};
   }
 
   async function boot() {
+    // lifecycle callbacks first: YouTube may pause or mute the game while it is still loading
+    SA.SDK.onPause(pause); SA.SDK.onResume(resume);
+    SA.Audio.setPlatform(SA.SDK.isAudioEnabled());
+    SA.SDK.onAudioEnabledChange((on) => SA.Audio.setPlatform(on));
+    blockInput();
     SA.SDK.firstFrameReady(); // the loading screen is on screen
     SA.UI.setLoad(0.15);
     await SA.State.load();
+    await SA.Clock.active();
     SA.UI.setLoad(0.5);
     const S = SA.State.data.settings;
-    let lang = S.lang;
+    let lang = SA.SDK.devLang();
     if (!lang) { const l = (await SA.SDK.getLanguage() || 'en').toLowerCase(); lang = l.startsWith('ru') ? 'ru' : 'en'; }
+    await SA.Clock.active();
     SA.lang = SA.I18N[lang] ? lang : 'en';
 
     SA.UI.init();
     SA.Audio.setSfx(S.sfx); SA.Audio.setMusic(S.music);
     SA.applyGfx();
-    SA.Audio.setPlatform(SA.SDK.isAudioEnabled());
-    SA.SDK.onAudioEnabledChange((on) => SA.Audio.setPlatform(on));
-    SA.SDK.onPause(pause); SA.SDK.onResume(resume);
-    window.addEventListener('beforeunload', () => SA.State.save(true));
+    // Playables saves on onPause, which also covers leaving the game; this is for the dev build
+    if (!SA.SDK.inPlayables()) window.addEventListener('beforeunload', () => SA.State.save(true));
 
     resize();
     let rq = 0; // one rebuild per burst while the window is being dragged / rotated
-    window.addEventListener('resize', () => { if (!rq) rq = setTimeout(() => { rq = 0; resize(); }, 60); });
+    window.addEventListener('resize', () => { if (!rq) rq = SA.Clock.later(() => { rq = 0; resize(); }, 60); });
     bindInput();
     SA.UI.setLoad(1);
     SA.UI.showMenu();
-    rafId = requestAnimationFrame(frame);
+    startLoop();
   }
 
   boot();

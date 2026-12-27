@@ -70,6 +70,8 @@ SA.Audio = (function () {
     const cv = ctx.createConvolver(); cv.buffer = b; return cv;
   }
 
+  const halted = () => SA.paused || SA.SDK.adBusy; // never wake audio while paused or during an ad
+
   function applyGains() {
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -78,6 +80,7 @@ SA.Audio = (function () {
     music.gain.setTargetAtTime(0.14 * musVol, t, 0.3);
   }
 
+  // GitHub Pages / dev build only: inside Playables the device's own audio settings are respected as is.
   // iOS mutes WebAudio with the ringer switch. A looping silent <audio> tag started
   // inside a tap moves the page to the "playback" category, so the switch no longer mutes it.
   let tag = null, tagOk = false;
@@ -92,7 +95,7 @@ SA.Audio = (function () {
     return 'data:audio/wav;base64,' + btoa(bin);
   }
   function unmuteTag() {
-    if (tagOk || SA.paused || (SA.SDK && SA.SDK.adBusy)) return; // never wake audio while paused or during an ad
+    if (tagOk || halted() || SA.SDK.inPlayables()) return;
     if (!tag) {
       tag = document.createElement('audio');
       tag.setAttribute('x-webkit-airplay', 'deny'); tag.setAttribute('playsinline', '');
@@ -102,12 +105,13 @@ SA.Audio = (function () {
   }
 
   function unlock() {
+    if (halted()) return;
     unmuteTag();
-    if (ctx) { if (ctx.state !== 'running' && !SA.paused && !(SA.SDK && SA.SDK.adBusy)) ctx.resume(); return; }
+    if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    // iOS: play through the ringer switch like a media app
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignore */ }
+    // iOS dev build: play through the ringer switch like a media app
+    try { if (!SA.SDK.inPlayables() && navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignore */ }
     ctx = new AC();
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 3.5; comp.attack.value = 0.008; comp.release.value = 0.2;
@@ -115,10 +119,10 @@ SA.Audio = (function () {
     // warm tone: a touch of body, softened top end (no harsh hiss)
     const lo = ctx.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 180; lo.gain.value = 2.5;
     const hi = ctx.createBiquadFilter(); hi.type = 'highshelf'; hi.frequency.value = 7500; hi.gain.value = -5;
-    master = ctx.createGain(); master.connect(lo); lo.connect(hi); hi.connect(comp);
+    master = ctx.createGain(); master.gain.value = platformOn ? 1.1 : 0; master.connect(lo); lo.connect(hi); hi.connect(comp);
     const verb = makeVerb(), wet = ctx.createGain(); wet.gain.value = 0.5; verb.connect(wet); wet.connect(master);
     verbIn = ctx.createGain(); verbIn.gain.value = 1; verbIn.connect(verb);
-    sfx = ctx.createGain(); sfx.gain.value = 1; sfx.connect(master);
+    sfx = ctx.createGain(); sfx.gain.value = sfxVol; sfx.connect(master);
     const sfxSend = ctx.createGain(); sfxSend.gain.value = 0.12; sfx.connect(sfxSend); sfxSend.connect(verbIn); // close-miked: little room
     music = ctx.createGain(); music.gain.value = 0; music.connect(master);
     const musSend = ctx.createGain(); musSend.gain.value = 0.7; music.connect(musSend); musSend.connect(verbIn);
@@ -276,8 +280,8 @@ SA.Audio = (function () {
     setPlatform(on) { platformOn = on !== false; applyGains(); },
     setSfx(v) { sfxVol = Math.max(0, Math.min(1, +v || 0)); applyGains(); },
     setMusic(v) { musVol = Math.max(0, Math.min(1, +v || 0)); applyGains(); },
-    pause() { if (ctx && ctx.state === 'running') ctx.suspend(); if (tag) { tag.pause(); tagOk = false; } },
-    resume() { if (ctx && ctx.state !== 'running') ctx.resume(); unmuteTag(); },
+    pause() { if (ctx) ctx.suspend(); /* also cancels a resume still in flight */ if (tag) { tag.pause(); tagOk = false; } },
+    resume() { if (halted()) return; if (ctx && ctx.state !== 'running') ctx.resume(); unmuteTag(); },
     click() { tock(900, 0.22); },
     coin() { chime([88, 95], 0.06, 0.09); },
     star() { chime([79, 83, 86], 0.09, 0.1); },
