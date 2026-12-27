@@ -161,8 +161,14 @@ SA.FX = (function () {
   // ---------- the salon ----------
   function cover(g, name, w, h, fx, fy) { // fill the screen with a picture, keeping (fx, fy) in view
     const im = SA.Face.pic(name); if (!im) return false;
-    const k = Math.max(w / im.width, h / im.height); g.drawImage(im, (w - im.width * k) * fx, (h - im.height * k) * fy, im.width * k, im.height * k); return true;
+    const z = g.getTransform().a, pw = Math.round(w * z), ph = Math.round(h * z), key = name + pw + 'x' + ph; // scaled once per screen size, then copied pixel for pixel
+    if (wall.key !== key) {
+      const c = wall.c, k = Math.max(pw / im.width, ph / im.height); c.width = pw; c.height = ph; wall.key = key; const q = c.getContext('2d'); q.imageSmoothingQuality = 'high';
+      q.drawImage(im, (pw - im.width * k) * fx, (ph - im.height * k) * fy, im.width * k, im.height * k);
+    }
+    g.drawImage(wall.c, 0, 0, w, h); return true;
   }
+  const wall = { c: document.createElement('canvas'), key: '' };
   function wash(g, w, h, a, b) { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, a); gr.addColorStop(1, b); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
   function room(g, w, h) { if (!cover(g, 'room', w, h, 0.5, 0.35)) wash(g, w, h, '#f6e2df', '#efc9d6'); }
   // menu: the same salon behind a dreamy veil; bubbles float on top (spawned by the main loop)

@@ -310,6 +310,18 @@ SA.Face = (function () {
     return (z.m = c);
   }
 
+  // the part of the picture a zone can touch, in steps of 8 so that it falls on whole pixels of every layer scale
+  function box(name) {
+    const m = mask(name), z = zone(name || 'face'); if (z.b) return z.b;
+    if (!z.m) return [0, 0, W, H];
+    const c = canvas(W / 8, H / 8), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(m, 0, 0, c.width, c.height);
+    const d = g.getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
+    if (x1 <= x0) return (z.b = [0, 0, W, H]);
+    x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(c.width, x1 + 1); y1 = Math.min(c.height, y1 + 1);
+    return (z.b = [x0 * 8, y0 * 8, (x1 - x0) * 8, (y1 - y0) * 8]);
+  }
+
   // portrait crop for thumbnails: whole head and the start of the shoulders
   function frame(art, id) { const w = art.salon ? 640 : 520, d = id && upLook(art, id) && art.head.dos && art.head.dos[valOf(id)], y = Math.max(-90, Math.min(art.head.top, d ? d[1] : 999) - 16); return [CX - w / 2, y, w, w * 1.18]; }
   // a small finished picture. o: {happy, wince, mk, tied, top, acc:[ids], hairdo, clip, mid(g)}
@@ -352,7 +364,7 @@ SA.Face = (function () {
   return {
     W, H, CX, O0, canvas, layer, setScale(k) { LS = k; }, get scale() { return LS; },
     load, loadAll, pic, has, pin, build, needs, needsHairdo, use, setTied, upLook,
-    inArea, mask, eyeSpots, pts, at, polyPath, rnd, soft, ink, rgba, mix, lum,
+    inArea, mask, box, eyeSpots, pts, at, polyPath, rnd, soft, ink, rgba, mix, lum,
     drawFace, drawHair, dressUp, drawTop, drawAcc, lookMakeup, itemOf, valOf, flowerAt, sprite, thumbnail, card, sheet, heart, star,
   };
 })();

@@ -62,7 +62,8 @@ SA.Game = (function () {
     return dewC;
   }
   function trim(c, zone, name) { cutOut(c, zone); if (name !== 'glow') return; const g = c.getContext('2d'); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in'; g.drawImage(dew(), 0, 0, c.width, c.height); g.restore(); }
-  function cut(name, zone) { const l = layers[name]; if (l && !l.cut) { trim(l.c, zone, name); l.cut = true; l.v++; } }
+  function cut(name, zone) { const l = layers[name]; if (l && !l.cut) { trim(l.c, zone, name); l.cut = true; l.zone = zone; l.v++; } }
+  const areaOf = (name) => { const l = layers[name]; return F.box(l && l.cut ? l.zone : def && def.zone); }; // nothing of the layer shows outside this box
   // the layer as it should be seen: cut to its zone, with the finishing fill fading in
   function shown(name, fading) {
     const l = layers[name], fin = fading && fill && def.layer === name ? fading : 0;
@@ -72,10 +73,10 @@ SA.Game = (function () {
     const key = name + '|' + (l ? l.v : 0) + '|' + fin;
     if (cmp.key !== key) {
       const g = cmp.c.getContext('2d'); cmp.key = key; clearCanvas(cmp.c);
-      g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+      g.save(); const [bx, by, bw, bh] = F.box(def.zone); g.beginPath(); g.rect(bx, by, bw, bh); g.clip(); g.setTransform(1, 0, 0, 1, 0, 0);
       if (l) g.drawImage(l.c, 0, 0);
       if (fin) { g.globalAlpha = fin; g.drawImage(fill, 0, 0); }
-      g.restore(); trim(cmp.c, def.zone, name);
+      trim(cmp.c, def.zone, name); g.restore();
     }
     return cmp.c;
   }
@@ -926,10 +927,11 @@ SA.Game = (function () {
     const vanish = def && (def.type === 'erase' || def.absorb || def.type === 'peel'), c = shown(name, fading); if (!c) return;
     const a = (alpha == null ? 1 : alpha) * (fading && ((def.layer === name && vanish) || (name === 'burn' && def.absorb) || (name === 'uneven' && def.layer === 'found')) ? 1 - fading : 1);
     if (a <= 0) return;
-    if (INK[name]) { F.ink(g, INK[name][0], art.skin, a, (q) => q.drawImage(c, 0, 0, W, H)); return; }
+    const [bx, by, bw, bh] = areaOf(name), z = c.width / W, put = (q, dx, dy) => q.drawImage(c, bx * z, by * z, bw * z, bh * z, bx + dx, by + dy, bw, bh);
+    if (INK[name]) { F.ink(g, INK[name][0], art.skin, a, (q) => put(q, 0, 0)); return; }
     g.globalAlpha = a; if (comp) g.globalCompositeOperation = comp;
-    if (name === 'mask') { g.globalCompositeOperation = 'multiply'; g.globalAlpha = a * 0.5; g.drawImage(c, 1.4, 3.2, W, H); g.globalAlpha = a * 0.9; g.drawImage(c, 0, 0, W, H); g.globalCompositeOperation = 'source-over'; g.globalAlpha = a * 0.74; } // the cream has thickness, and the shape of the face shows in it
-    g.drawImage(c, 0, 0, W, H);
+    if (name === 'mask') { g.globalCompositeOperation = 'multiply'; g.globalAlpha = a * 0.5; put(g, 1.4, 3.2); g.globalAlpha = a * 0.9; put(g, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = a * 0.74; } // the cream has thickness, and the shape of the face shows in it
+    put(g, 0, 0);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
   function skinLayers(g, fading) {

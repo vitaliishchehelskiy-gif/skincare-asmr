@@ -9,13 +9,22 @@ window.SA = window.SA || {};
   const GFX = { low: { dpr: 1, fx: 0.35, paint: 1 }, mid: { dpr: 1.5, fx: 0.7, paint: 1.25 }, high: { dpr: 2, fx: 1, paint: 1.5 } };
   SA.applyGfx = function () {
     const q = GFX[SA.State.data.settings.gfx] || GFX.high;
-    SA.FX.setDensity(q.fx); SA.gfxScale = q.paint; // paint layers take the new scale from the next level on
+    SA.FX.setDensity(q.fx * [1, 0.7, 0.4][ease]); SA.gfxScale = Math.max(1, q.paint - 0.25 * ease); // paint layers take the new scale from the next level on
     if (w) resize();
   };
+  // A device that can't keep up gets a coarser canvas and fewer particles for this session; the player's setting stays.
+  let ease = 0, sum = 0, count = 0;
+  function watchSpeed(ms) {
+    if (ms <= 0 || ms > 250 || SA.Game.phase !== 'play') return; // a pause or a loading hitch says nothing about speed
+    sum += ms; count++;
+    if (sum < 3000) return;
+    if (sum / count > 29 && ease < 2) { ease++; SA.applyGfx(); }
+    sum = count = 0;
+  }
 
   function resize() {
     const q = GFX[SA.State.data.settings.gfx] || GFX.high;
-    const nd = Math.min(q.dpr, window.devicePixelRatio || 1), nw = window.innerWidth, nh = window.innerHeight;
+    const nd = Math.max(1, Math.min(q.dpr, window.devicePixelRatio || 1) * [1, 0.8, 0.62][ease]), nw = window.innerWidth, nh = window.innerHeight;
     if (nw === w && nh === h && nd === dpr) return; // mobile browsers fire resize for no real change
     dpr = nd; w = nw; h = nh;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
@@ -25,6 +34,7 @@ window.SA = window.SA || {};
   function frame(now) {
     rafId = requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0, (now - (last || now)) / 1000));
+    if (last && SA.UI.screen === 'hud') watchSpeed(now - last);
     last = now;
     SA.Audio.update(dt);
     SA.UI.tickChest(dt);
