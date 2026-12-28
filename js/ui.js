@@ -53,6 +53,7 @@ SA.UI = (function () {
   function show(id) {
     ['loading', 'menu', 'hud'].forEach(s => $('#' + s).classList.toggle('hidden', s !== id));
     U.screen = id;
+    if (id !== 'loading') SA.Audio.song(id === 'menu' ? 'menu' : 'play');
   }
   let toastT = 0;
   U.toast = function (msg) {
@@ -77,6 +78,7 @@ SA.UI = (function () {
     const b = $('.modal-body'); b.innerHTML = ''; if (typeof body === 'string') b.textContent = body; else if (body) b.appendChild(body);
     const bw = $('.modal-btns'); bw.innerHTML = ''; modalPrimary = null;
     buttons.forEach(bt => {
+      if (bt.ad && !SA.SDK.rewardedReady()) return; // no ads here: no button that promises one
       const el = document.createElement('button'); el.className = 'btn' + (bt.primary ? ' primary' : '') + (bt.buy ? ' buy' : '');
       el.innerHTML = bt.html || ('<b>' + bt.label + '</b>');
       el.onclick = () => { SA.Audio.click(); if (bt.keep) { bt.onClick && bt.onClick(el); return; } U.closeModal(); bt.onClick && bt.onClick(); };
@@ -173,7 +175,7 @@ SA.UI = (function () {
       const open = () => { SA.State.level(L.id).unlocked = true; SA.State.save(true); SA.Audio.coin(); if (onDone) onDone(); else U.startLevel(L.id); };
       U.modal(SA.t('unlockTitle', { n: L.id }), SA.t('needCoins', { n: L.cost - coins }), [
         { label: SA.t('later') },
-        { html: adBtn(SA.t('unlock')), buy: true, keep: true, onClick: () => {
+        { html: adBtn(SA.t('adUnlock')), buy: true, ad: true, keep: true, onClick: () => {
           viaAd = true; U.closeModal();
           SA.SDK.rewarded('unlock').then(ok => { if (ok) open(); else { U.toast(SA.t('adFail')); if (!el) U.showMenu(); } });
         } },
@@ -342,9 +344,10 @@ SA.UI = (function () {
     b.classList.remove('hidden');
     b.innerHTML = ico('coin') + '<b>' + styleSel.cost + ' · ' + SA.t('buy') + '</b>';
     b.disabled = SA.State.data.coins < styleSel.cost;
-    const ac = $('#style [data-act=adCoins]'); ac.classList.toggle('hidden', !b.disabled); ac.innerHTML = adBtn(SA.t('free'));
+    const ac = $('#style [data-act=adCoins]'); ac.classList.toggle('hidden', !b.disabled || !SA.SDK.rewardedReady()); ac.innerHTML = adBtn(SA.t('getFree'));
   }
-  function adBtn(label) { return ico('ad') + '<b>' + label + '</b>'; }
+  // says what happens and what the player gets
+  function adBtn(label) { return ico('ad') + '<b>' + SA.t('watchAd') + ': ' + label + '</b>'; }
   // rewarded ad wrapper for UI: opt-in only, a failed/skipped ad just tells the player and changes nothing
   async function watchAd(id, onReward) {
     if (SA.SDK.adBusy) return;
@@ -385,7 +388,7 @@ SA.UI = (function () {
     let s = ''; for (let k = 0; k < 3; k++) s += ico('star', k < d.stars ? 'on' : '');
     $('.big-stars').innerHTML = s;
     $('#finCoins').textContent = '+' + d.coins;
-    const ad2 = $('[data-act=adDouble]'); ad2.classList.toggle('hidden', !(d.coins > 0)); ad2.disabled = false;
+    const ad2 = $('[data-act=adDouble]'); ad2.classList.toggle('hidden', !(d.coins > 0) || !SA.SDK.rewardedReady()); ad2.disabled = false;
     ad2.innerHTML = adBtn(SA.t('adDouble', { n: d.coins }));
     const last = !C.levels.find(l => l.id === d.levelId + 1);
     $('[data-act=next]').classList.toggle('hidden', last);
@@ -404,10 +407,10 @@ SA.UI = (function () {
       $('#finCoins').textContent = '+' + d.coins * 2; b.classList.add('hidden');
     });
   }
-  // interstitial only at a natural break: leaving a finished level, every 3rd time
+  // interstitial only at a natural break: leaving a finished level, as often as the platform wants it
   let finCount = 0;
   function breakAd(go) {
-    if (++finCount % 3 !== 0 || !SA.SDK.inPlayables()) { go(); return; }
+    if (++finCount % SA.SDK.adEvery !== 0 || !SA.SDK.hosted()) { go(); return; }
     SA.SDK.interstitial().then(go, go);
   }
   function finaleNext() {
@@ -422,12 +425,21 @@ SA.UI = (function () {
   U.openPause = function () {
     if (U.screen !== 'hud' || U.isModalOpen()) return;
     SA.Audio.click();
-    U.modal(SA.t('paused'), null, [
+    SA.SDK.event('level_paused', SA.Game.levelId());
+    const body = document.createElement('div'), m = document.createElement('button');
+    m.className = 'ibtn small'; m.dataset.act = 'mute'; body.appendChild(m);
+    U.modal(SA.t('paused'), body, [
       { label: SA.t('menu'), onClick: () => U.showMenu() },
       { label: SA.t('restart'), onClick: () => SA.Game.restart() },
       { label: SA.t('resume'), primary: true },
-    ]);
+    ], () => SA.SDK.event('level_resumed', SA.Game.levelId()));
+    U.paintMute();
   };
+  U.paintMute = function () {
+    const off = SA.State.data.settings.mute;
+    $$('[data-act=mute]').forEach(b => { b.innerHTML = ico(off ? 'soundOff' : 'soundOn'); b.setAttribute('aria-label', SA.t('sound')); b.setAttribute('aria-pressed', String(!off)); });
+  };
+  function toggleMute() { const S = SA.State.data.settings; S.mute = !S.mute; SA.Audio.setMuted(S.mute); U.paintMute(); SA.State.save(); SA.Audio.click(); }
   U.openSettings = function () {
     const S = SA.State.data.settings, body = document.createElement('div');
     const row = (label, get, toggle) => {
@@ -444,7 +456,7 @@ SA.UI = (function () {
       const i = document.createElement('input'); i.type = 'range'; i.min = 0; i.max = 100; i.step = 5; i.className = 'vol';
       i.value = Math.round(S[key] * 100); i.setAttribute('aria-label', label);
       const fill = () => i.style.setProperty('--v', i.value + '%'); fill();
-      i.oninput = () => { S[key] = i.value / 100; fill(); apply(S[key]); };
+      i.oninput = () => { S[key] = i.value / 100; fill(); apply(S[key]); if (S.mute && +i.value) toggleMute(); }; // moving a slider up means the player wants to hear it
       i.onchange = () => { SA.State.save(); SA.Audio.click(); };
       r.append(l, i); body.appendChild(r);
     };
@@ -453,11 +465,12 @@ SA.UI = (function () {
     const Q = ['low', 'mid', 'high'];
     row(SA.t('graphics'), () => SA.t('gfx_' + S.gfx), () => { S.gfx = Q[(Q.indexOf(S.gfx) + 1) % Q.length]; SA.applyGfx(); SA.State.save(); });
     row(SA.t('toolOffset'), () => S.offset, () => { S.offset = !S.offset; SA.State.save(); });
-    if (!SA.SDK.inPlayables()) row(SA.t('language'), () => SA.lang.toUpperCase(), () => {
+    if (!SA.SDK.hosted()) row(SA.t('language'), () => SA.lang.toUpperCase(), () => {
       const langs = Object.keys(SA.I18N); SA.lang = langs[(langs.indexOf(SA.lang) + 1) % langs.length];
       SA.SDK.devLang(SA.lang); U.applyTexts(); if (U.screen === 'menu') buildCards();
       $('.modal-title').textContent = SA.t('settings');
     });
+    const cr = document.createElement('div'); cr.className = 'credits'; cr.textContent = SA.t('credits'); body.appendChild(cr);
     U.modal(SA.t('settings'), body, [{ label: SA.t('close'), primary: true }]);
   };
   // Esc closes whatever sits on top; never preventDefault (Playables rule)
@@ -483,9 +496,9 @@ SA.UI = (function () {
     const d = SA.State.data, E = C.economy;
     if (d.chest > 0) {
       SA.Audio.click();
-      U.modal(SA.t('chestTitle'), SA.t('chestAdText'), [
-        { label: SA.t('later') },
-        { html: adBtn(SA.t('openNow')), buy: true, onClick: () => watchAd('chest', () => { d.chest = 0; claimChest(); }) },
+      U.modal(SA.t('chestTitle'), SA.t(SA.SDK.rewardedReady() ? 'chestAdText' : 'chestWait'), [
+        { label: SA.t(SA.SDK.rewardedReady() ? 'later' : 'close') },
+        { html: adBtn(SA.t('openNow')), buy: true, ad: true, onClick: () => watchAd('chest', () => { d.chest = 0; claimChest(); }) },
       ]);
       return;
     }
@@ -498,7 +511,7 @@ SA.UI = (function () {
 
   // ---------- wiring ----------
   U.init = function () {
-    installIcons(); setBtnIcons(); U.applyTexts();
+    installIcons(); setBtnIcons(); U.paintMute(); U.applyTexts();
     document.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
       SA.Audio.unlock();
@@ -506,6 +519,7 @@ SA.UI = (function () {
       switch (a) {
         case 'play': SA.Audio.click(); U.startLevel(SA.State.nextPlayable()); break;
         case 'settings': SA.Audio.click(); U.openSettings(); break;
+        case 'mute': toggleMute(); break;
         case 'pause': U.openPause(); break;
         case 'back': SA.Audio.click(); U.showMenu(); break;
         case 'help': SA.Audio.click(); U.toast($('.step-hint').textContent); break;
@@ -519,7 +533,7 @@ SA.UI = (function () {
         case 'next': SA.Audio.click(); breakAd(finaleNext); break;
         case 'adDouble': SA.Audio.click(); adDouble(); break;
         case 'adCoins': SA.Audio.click(); adItem(); break;
-        case 'replay': SA.Audio.click(); U.startLevel(finData.levelId); break;
+        case 'replay': SA.Audio.click(); breakAd(() => U.startLevel(finData.levelId)); break;
         case 'menu': SA.Audio.click(); $('#finale').classList.add('hidden'); if (U.screen === 'hud' && SA.Game.phase === 'finale') breakAd(U.showMenu); else U.showMenu(); break;
       }
     });
@@ -529,7 +543,7 @@ SA.UI = (function () {
     const cost = C.step.skipCost;
     U.modal(SA.t('skipTitle'), SA.t('skipText', { n: cost }), [
       { label: SA.t('cancel') },
-      { html: adBtn(SA.t('free')), buy: true, onClick: () => watchAd('skip', () => { if (SA.Game.canSkip()) SA.Game.skip(); }) },
+      { html: adBtn(SA.t('skipFree')), buy: true, ad: true, onClick: () => watchAd('skip', () => { if (SA.Game.canSkip()) SA.Game.skip(); }) },
       { html: ico('coin') + '<b>' + cost + '</b>', primary: true, onClick: () => {
         if (!SA.State.spend(cost)) { SA.Audio.deny(); U.toast(SA.t('needCoins', { n: cost - SA.State.data.coins })); return; }
         SA.Game.skip();
@@ -537,7 +551,7 @@ SA.UI = (function () {
     ]);
   }
 
-  U.setLoad = function (p) { $('#loadfill').style.width = Math.round(p * 100) + '%'; };
+  U.setLoad = function (p) { SA.SDK.progress(p); $('#loadfill').style.width = Math.round(p * 100) + '%'; };
   U.show = show;
   return U;
 })();

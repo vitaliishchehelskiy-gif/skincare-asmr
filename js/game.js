@@ -790,6 +790,7 @@ SA.Game = (function () {
     const rec = SA.State.level(L.id);
     rec.stars = Math.max(rec.stars || 0, stars);
     SA.State.save(true);
+    SA.SDK.event('level_completed', L.id);
     const o = dress(); aim();
     const after = F.thumbnail(art, 260, Object.assign({ happy: 1, mk: art.mk, mid: (g) => skinLayers(g, 0) }, o));
     SA.Audio.levelDone(); SA.FX.confetti(view.w, 90); say('done', 3);
@@ -822,9 +823,9 @@ SA.Game = (function () {
     aim(); desk.y = desk.goal = view.h - view.bottom;
     const need = F.needs(art).concat(G.common, ART.accAt && L.steps.includes('jewels') ? ['acc'] : [], ART.mini && L.steps.includes('dress') ? ['mini'] : []);
     F.pin(need);
-    if (!need.every(F.has)) { SA.UI.setBusy(true); try { await F.loadAll(need); } catch (e) { if (mine === token) { SA.UI.setBusy(false); SA.UI.loadFailed(levelId); } return; } await SA.Clock.active(); }
+    if (!need.every(F.has)) { SA.UI.setBusy(true); SA.SDK.loading(true); try { await F.loadAll(need); } catch (e) { SA.SDK.loading(false); if (mine === token) { SA.UI.setBusy(false); SA.UI.loadFailed(levelId); } return; } SA.SDK.loading(false); await SA.Clock.active(); }
     if (mine !== token || !G.active) return;
-    SA.UI.setBusy(false); begin();
+    SA.UI.setBusy(false); SA.Audio.prepare(L.steps.map(s => C.steps[s].sound)); begin(); SA.SDK.event('level_started', L.id);
     // the rest of the level loads while she is being taken care of
     const later = (art.salon && L.steps.some(s => (C.steps[s].cats || []).includes('hairdo')) ? F.needsHairdo(art) : []).concat(L.steps.includes('dress') ? topsFor(L).map(t => 'top_' + t.kind) : [], L.steps.some(s => (C.steps[s].cats || []).includes('top')) ? ['mini', 'acc'].concat(topOf()) : [], ['acc']);
     F.pin(need.concat(later));

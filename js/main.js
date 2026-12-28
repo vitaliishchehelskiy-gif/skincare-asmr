@@ -36,7 +36,6 @@ window.SA = window.SA || {};
     const dt = Math.min(0.05, Math.max(0, (now - (last || now)) / 1000));
     if (last && SA.UI.screen === 'hud') watchSpeed(now - last);
     last = now;
-    SA.Audio.update(dt);
     SA.UI.tickChest(dt);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (SA.UI.screen === 'hud') {
@@ -50,7 +49,7 @@ window.SA = window.SA || {};
       SA.FX.update(dt); SA.FX.render(g);
     }
     // the loading screen is gone and the menu has been on screen for a frame: it is interactive
-    if (menuFrames < 2 && ++menuFrames === 2) SA.SDK.gameReady();
+    if (menuFrames < 2 && ++menuFrames === 2) { SA.SDK.gameReady(); SA.Audio.preload(); }
   }
 
   function startLoop() { looping = true; last = 0; cancelAnimationFrame(rafId); rafId = requestAnimationFrame(frame); }
@@ -68,7 +67,7 @@ window.SA = window.SA || {};
     }
   }
 
-  // YouTube's onPause / onResume are the only things that stop and restart the game:
+  // the platform's onPause / onResume are the only things that stop and restart the game:
   // render loop, timers, CSS animations, audio and input (see blockInput).
   function pause() {
     if (SA.paused) return;
@@ -126,7 +125,7 @@ window.SA = window.SA || {};
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       switch (e.code) {
-        case 'Escape': SA.UI.escape(); break; // no preventDefault on Esc (Playables rule)
+        case 'Escape': if (SA.SDK.usesEsc) SA.UI.escape(); break; // no preventDefault on Esc (Playables rule)
         case 'KeyP': SA.UI.openPause(); break;
         case 'Space': case 'Enter': if (SA.UI.confirmPrimary()) e.preventDefault(); break; // otherwise a focused button gets its own key press
       }
@@ -152,10 +151,10 @@ window.SA = window.SA || {};
     SA.lang = SA.I18N[lang] ? lang : 'en';
 
     SA.UI.init();
-    SA.Audio.setSfx(S.sfx); SA.Audio.setMusic(S.music);
+    SA.Audio.setSfx(S.sfx); SA.Audio.setMusic(S.music); SA.Audio.setMuted(S.mute);
     SA.applyGfx();
-    // Playables saves on onPause, which also covers leaving the game; this is for the dev build
-    if (!SA.SDK.inPlayables()) window.addEventListener('beforeunload', () => SA.State.save(true));
+    // a platform build saves on onPause, which also covers leaving the game; this is for the dev build
+    if (!SA.SDK.hosted()) window.addEventListener('beforeunload', () => SA.State.save(true));
 
     resize();
     let rq = 0; // one rebuild per burst while the window is being dragged / rotated
@@ -166,7 +165,7 @@ window.SA = window.SA || {};
     startLoop();
     SA.State.sendScore(); // in case the last session ended before it was delivered
     if (!SA.State.synced) SA.State.late(() => {
-      const q = SA.State.data.settings; SA.Audio.setSfx(q.sfx); SA.Audio.setMusic(q.music); SA.applyGfx();
+      const q = SA.State.data.settings; SA.Audio.setSfx(q.sfx); SA.Audio.setMusic(q.music); SA.Audio.setMuted(q.mute); SA.UI.paintMute(); SA.applyGfx();
       if (SA.UI.screen === 'menu') SA.UI.showMenu(true);
     });
   }

@@ -1,0 +1,7 @@
+Music (m_menu, m_play) and the jingles star, step, level, pick:
+  composed for Skincare ASMR, played on "Salamander Grand Piano V3" by Alexander Holm,
+  licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). The samples were resampled, filtered and mixed.
+  The quiet glass layer uses "ambi_glass_hum" from the Sonic Pi samples (CC0 1.0).
+
+Sound effects: edited and mixed from CC0 1.0 recordings by Kenney (kenney.nl), OpenGameArt and Freesound contributors
+  (collected in the "game-sound-effects" package) and Ben Burnes. No attribution is required for these.

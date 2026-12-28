@@ -1,0 +1,7 @@
+{
+  "advertisement": {
+    "minimumDelayBetweenInterstitial": 60,
+    "interstitial": { "placements": [{ "id": "level_completed" }] },
+    "rewarded": { "placements": [{ "id": "unlock" }, { "id": "double" }, { "id": "item" }, { "id": "chest" }, { "id": "skip" }] }
+  }
+}

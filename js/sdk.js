@@ -1,33 +1,6 @@
 // Thin wrapper over the YouTube Playables SDK (window.ytgame) with a local fallback for dev.
+// js/sdk-playgama.js is the same interface over Playgama Bridge; a build loads one of the two.
 window.SA = window.SA || {};
-
-// Timers that stop with the game: YouTube's onPause freezes them, onResume lets them run the time they had left.
-SA.Clock = (function () {
-  const timers = new Map();
-  let seq = 0, stopped = false, waiting = [];
-  function arm(id, t) {
-    t.at = performance.now();
-    t.h = setTimeout(() => { timers.delete(id); t.fn(); }, t.left);
-  }
-  return {
-    later(fn, ms) { const id = ++seq, t = { fn, left: ms, at: 0, h: 0 }; timers.set(id, t); if (!stopped) arm(id, t); return id; },
-    cancel(id) { const t = timers.get(id); if (t) { clearTimeout(t.h); timers.delete(id); } },
-    wait(ms) { return new Promise(res => this.later(res, ms)); },
-    // resolves at once while the game runs, otherwise after onResume
-    active() { return stopped ? new Promise(res => waiting.push(res)) : Promise.resolve(); },
-    stop() {
-      if (stopped) return;
-      stopped = true;
-      timers.forEach(t => { clearTimeout(t.h); t.left = Math.max(0, t.left - (performance.now() - t.at)); });
-    },
-    start() {
-      if (!stopped) return;
-      stopped = false;
-      timers.forEach((t, id) => arm(id, t));
-      const w = waiting; waiting = []; w.forEach(res => res());
-    },
-  };
-})();
 
 SA.SDK = (function () {
   const yt = () => (typeof window.ytgame !== 'undefined' ? window.ytgame : null);
@@ -50,7 +23,13 @@ SA.SDK = (function () {
   }
 
   return {
-    inPlayables,
+    hosted: inPlayables,   // runs on a platform: no dev tools, no own language choice
+    usesEsc: true,
+    rewardedReady: () => true,
+    adEvery: 3,            // interstitials: every n-th finished level
+    event() { /* progress messages are a Playgama thing */ },
+    loading() {},
+    progress() {},
     firstFrameReady() { safe(() => yt() && yt().game.firstFrameReady()); },
     gameReady() { safe(() => yt() && yt().game.gameReady()); },
 

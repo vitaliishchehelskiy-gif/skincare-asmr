@@ -41,6 +41,7 @@ canvas#cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block
 .ibtn > span { width: 50%; height: 50%; }
 .ibtn.small { position: static; }
 .tl { top: .9rem; left: .9rem; } .tr { top: .9rem; right: .9rem; }
+.tr2 { top: .9rem; right: calc(1.5rem + max(3.1rem, 48px)); }
 .bl { bottom: .9rem; left: .9rem; } .br { bottom: .9rem; right: .9rem; }
 #hud button { transition: opacity .2s, transform .12s; }
 body.gesturing #hud button { pointer-events: none !important; opacity: .4; }
@@ -214,6 +215,7 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
 .modal-title { font-size: 1.5rem; font-weight: 1000; }
 .modal-body { margin-top: .5rem; font-weight: 700; }
 .setrow { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; margin: .6rem 0; text-align: left; }
+.credits { margin-top: .5rem; font-size: .72rem; opacity: .7; max-width: 22rem; }
 .toggle { min-width: 5rem; min-height: 44px; border-radius: 99px; border: 2px solid #fff; font-weight: 900; color: #fff; background: #cdb9cd; box-shadow: var(--shade); }
 .toggle.on { background: linear-gradient(#8fdc8f, #46a857); }
 .vol { width: 9rem; height: 44px; margin: 0; cursor: pointer; -webkit-appearance: none; appearance: none; background: transparent; --bar: linear-gradient(var(--rose), var(--rose)) 0 / var(--v, 50%) 100% no-repeat #ecd6e3; }
@@ -230,7 +232,7 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
   #menu { padding: 1rem 1rem 1.4rem; }
   #cards { gap: 1.5rem 1.1rem; max-width: 27rem; }
   .card { width: min(28vw, 17.5vh, 190px); }
-  .menu-head { margin-top: 3.4rem; }
+  .menu-head { margin-top: 4.2rem; }
   .hud-top { flex-direction: column; gap: .75rem; }
   .pills .pill { min-width: 5.6rem; }
   .progress { width: 12.5rem; }
@@ -262,6 +264,7 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
 @media (max-height: 420px) and (orientation: landscape) {
   .logo-a { font-size: 2rem; } .logo-b { font-size: 1.4rem; }
   .menu-head { gap: .3rem; }
+  #menu { padding: .5rem 1rem .6rem; } #cards { flex-wrap: nowrap; gap: .9rem; } .card { width: min(27vh, calc((100vw - 6rem) / 5)); }
   .playbtn { font-size: 1.4rem; padding: .3rem 2.2rem; }
   .ibtn { width: 48px; height: 48px; }
   .hud-top { top: .5rem; }
@@ -269,8 +272,11 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
   .step-title { font-size: 1.1rem; } .step-hint { font-size: .9rem; }
   .chest, .stylebtn { top: 5.4rem; }
   .modal-panel { padding: .7rem 1.4rem; min-width: 26rem; } .modal-title { font-size: 1.25rem; } .setrow { margin: .15rem 0; } .modal-btns { margin-top: .5rem; }
-  .ba-img canvas { width: 34vh; }
-  .finale-panel { padding: .6rem 1rem; } .finale-title { font-size: 1.5rem; } .ba { margin: .3rem 0; }
+  .ba-img canvas { width: min(34vh, 17vw); }
+  /* the pictures stand beside the result, so that the buttons need no scrolling */
+  .finale-panel { padding: .6rem 1rem; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1rem; align-content: center; justify-items: center; }
+  .finale-panel > * { grid-column: 2; } .finale-panel > .ba { grid-column: 1; grid-row: 1 / span 6; }
+  .finale-title { font-size: 1.5rem; } .ba { margin: .3rem 0; gap: .4rem; }
   .big-stars .star-ico, .big-stars .star-ico:nth-child(2) { width: 2rem; height: 2rem; } .finale-btns { margin-top: .4rem; }
 }
 /* rewarded ads */
@@ -281,3 +287,5 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
 .dev-ad small { display: block; opacity: .7; margin: .4rem 0 1rem; }
 .dev-ad i { display: block; height: 6px; width: 14rem; border-radius: 3px; background: linear-gradient(#fff,#fff) 0/0 100% no-repeat #444; animation: adbar 1.6s linear forwards; }
 @keyframes adbar { to { background-size: 100% 100%; } }
+/* sound button inside the pause window */
+.modal-body > div > .ibtn { margin: 0 auto; display: grid; place-items: center; }

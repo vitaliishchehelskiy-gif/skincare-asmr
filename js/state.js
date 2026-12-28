@@ -13,7 +13,7 @@ SA.State = (function () {
       look: { lips: 'lips_none', blush: 'blush_none', shadow: 'shadow_none', liner: 'liner_none', lashes: 'lash_none', glow: 'glow_none', sticker: 'st_none', hairdo: 'hd_none', top: 'top_none', acc: 'acc_none' },
       seenSteps: {},           // step type -> true (hint hand shown once)
       chest: C.economy.chestFirst,
-      settings: { sfx: 1, music: 1, gfx: 'high', offset: true },
+      settings: { sfx: 1, music: 1, mute: false, gfx: 'high', offset: true },
     };
   }
 
@@ -34,7 +34,7 @@ SA.State = (function () {
       for (const k in d.levels) lv[String(k * 2 - 1)] = d.levels[k];
       d.levels = lv;
     }
-    if (d.settings) delete d.settings.lang; // language always comes from YouTube, never from the save
+    if (d.settings) delete d.settings.lang; // language always comes from the platform, never from the save
     // older saves had on/off sound & music: turn them into volumes
     if (d.settings) {
       if (typeof d.settings.sound === 'boolean') { d.settings.sfx = d.settings.sound ? 1 : 0; delete d.settings.sound; }
